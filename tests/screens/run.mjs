@@ -1,6 +1,6 @@
 // Runs the screens in a real browser (installed Edge or Chrome), on a separate copy with temporary data.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +32,19 @@ try {
     const problems = [];
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
     page.setDefaultTimeout(8000);
+    const downloads = mkdtempSync(join(tmpdir(), 'jewelry-downloads-'));
+    await (await page.createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', browserContextId: context.id, downloadPath: downloads });
+    /** Waits for the file that the page downloads and returns its path. */
+    const downloaded = async () => {
+      for (let i = 0; i < 80; i++) {
+        const [file] = readdirSync(downloads).filter((f) => !/\.(crdownload|tmp)$/.test(f));
+        if (file) return join(downloads, file);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error('nothing was downloaded');
+    };
     try {
-      await run({ page, base, shot: (n, o) => page.screenshot({ path: join(shots, `${n}.png`), fullPage: true, ...o }) });
+      await run({ page, base, downloaded, shot: (n, o) => page.screenshot({ path: join(shots, `${n}.png`), fullPage: true, ...o }) });
       if (problems.length) throw new Error(problems.join('\n'));
       console.log(`✔ ${name}`);
     } catch (e) {
@@ -42,6 +53,7 @@ try {
       await page.screenshot({ path: join(shots, `failed-${failed}.png`) }).catch(() => {});
     }
     await context.close();
+    rmSync(downloads, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
 } catch (e) {
   failed++;

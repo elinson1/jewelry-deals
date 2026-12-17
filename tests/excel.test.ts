@@ -1,0 +1,36 @@
+import { strFromU8, unzipSync } from 'fflate';
+import { expect, it } from 'vitest';
+import type { Deal, Lists } from '../shared/model.ts';
+import { dealsWorkbook } from '../src/excel.ts';
+import { sampleDeal } from './sample.ts';
+
+const value = (id: string, name: string) => ({ id, name, isHidden: false, isSystem: false });
+const lists: Lists = { jewelry_type: [value('type-ring', 'טבעת')], stone_type: [value('stone-diamond', 'יהלום')], shape: [value('shape-round', 'עגול')] };
+const deal = (change = {}): Deal => ({ ...sampleDeal(change), id: 'x1', photos: ['p'], createdAt: '', updatedAt: '' });
+
+/** Reads a sheet back as title -> value for each row. */
+function read(file: Uint8Array, n: number) {
+  const xml = strFromU8(unzipSync(file)[`xl/worksheets/sheet${n}.xml`]!);
+  const rows = [...xml.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map((r) => Object.fromEntries([...r[1]!.matchAll(/<c r="([A-Z]+)\d+"[^>]*>(?:<v>(.*?)<\/v>|<is><t[^>]*>(.*?)<\/t><\/is>)<\/c>/gs)]
+    .map((c) => [c[1]!, c[2] === undefined ? c[3]! : Number(c[2])])));
+  return { xml, rows: rows.slice(1).map((r) => Object.fromEntries(Object.entries(rows[0]!).map(([col, title]) => [title, r[col]]))) };
+}
+
+it('הסכומים בקובץ זהים לאלה שבמסך', () => {
+  const { rows: [row], xml } = read(dealsWorkbook([deal()], lists), 1);
+  expect(row).toMatchObject({
+    'לקוח': 'נועה לוי', 'סוג תכשיט': 'טבעת', 'מחיר בשקלים': 10_000, 'עלות בשקלים': 6179, 'רווח בשקלים': 3821, 'רווח בדולרים': 1130.81,
+    'עלות האבנים': 1000, 'מטבע - עלות האבנים': 'דולר', 'עלות כוללת': undefined, 'שער יציג': 3.379, 'משקל זהב (גרם)': 4.2, 'תאריך': 46372, 'מזהה עסקה': 'x1',
+  });
+  expect(xml).toContain('rightToLeft="1"');
+});
+it('גיליון אבנים: שורה לכל אבן, עם מזהה העסקה', () => {
+  const { rows } = read(dealsWorkbook([deal(), deal({ stones: [] })], lists), 2);
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toMatchObject({ 'סוג אבן': 'יהלום', 'כמות': 4, 'משקל לאבן (קראט)': 0.05, 'משקל כולל (קראט)': 0.2, 'מקור': 'מעבדה', 'מזהה עסקה': 'x1' });
+});
+it('טקסט עם סימנים מיוחדים לא שובר את הקובץ ולא הופך לנוסחה', () => {
+  const { xml } = read(dealsWorkbook([deal({ customerName: '=1+1 <a> & "b"\u0001', notes: 'שורה\nשנייה' })], lists), 1);
+  expect(xml).toContain('=1+1 &lt;a&gt; &amp; &quot;b&quot;</t>');
+  expect(xml).not.toContain('<f>');
+});

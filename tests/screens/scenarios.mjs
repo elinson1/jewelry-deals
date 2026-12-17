@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { strFromU8, unzipSync } from 'fflate';
 import { sampleDeal } from '../sample.ts';
 import { addPhotos, DESKTOP, fill, fillExample, fillStone, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
 
@@ -362,6 +364,20 @@ export const scenarios = {
     await press(page, 'ניקוי');
     await until(page, () => document.querySelectorAll('a.row').length > 3);
     assert.deepEqual([await value(page, 'f-customer'), await value(page, 'f-type'), await value(page, 'f-to')], ['', '', '']);
+  },
+  async 'אקסל: מיוצאות רק העסקאות שמוצגות'({ page, base, downloaded }) {
+    await put(base, { customerName: 'לאקסל', dealDate: '2024-05-01' });
+    await page.setViewport(DESKTOP);
+    await mockRate(page);
+    await page.goto(base);
+    await fill(page, 'f-customer', 'לאקסל');
+    await press(page, 'ייצוא לאקסל');
+    const file = await downloaded();
+    assert.match(file, /עסקאות-\d{4}-\d\d-\d\d\.xlsx$/);
+    const xml = strFromU8(unzipSync(readFileSync(file))['xl/worksheets/sheet1.xml']);
+    assert.equal(xml.match(/<row /g).length, 2);
+    assert.ok(xml.includes('לאקסל') && xml.includes('<v>3821</v>'));
+    copyFileSync(file, fileURLToPath(new URL('../../test-results/export.xlsx', import.meta.url)));
   },
   async 'ניהול: רשימה וכרטיס בטלפון'({ page, base, shot }) {
     await page.setViewport(PHONE);

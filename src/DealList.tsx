@@ -1,6 +1,9 @@
 import { filterDeals, isFiltered, NO_FILTER, type Filter } from '../shared/filter.ts';
+import { useState } from 'react';
 import type { Deal, Lists } from '../shared/model.ts';
 import { totals } from '../shared/money.ts';
+import { todayInIsrael } from '../shared/validate.ts';
+import { download } from './download.ts';
 import { formatDate, nameOf, summary } from './format.ts';
 import { photoUrl } from './photos.ts';
 import { Link } from './router.tsx';
@@ -13,6 +16,17 @@ interface DealListProps {
   onFilter: (filter: Filter) => void;
 }
 export function DealList({ deals: all, lists, filter, onFilter }: DealListProps) {
+  const [exportError, setExportError] = useState('');
+  async function exportExcel() {
+    setExportError('');
+    try {
+      const { dealsWorkbook } = await import('./excel.ts'); // loaded only when needed
+      download(`עסקאות-${todayInIsrael()}.xlsx`, [dealsWorkbook(deals, lists)], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    } catch (e) {
+      console.error(e);
+      setExportError('קובץ האקסל לא נוצר. אפשר לרענן את הדף ולנסות שוב.');
+    }
+  }
   const filtered = isFiltered(filter);
   const deals = filterDeals(all, lists, filter);
   const change = (part: Partial<Filter>) => onFilter({ ...filter, ...part });
@@ -53,8 +67,12 @@ export function DealList({ deals: all, lists, filter, onFilter }: DealListProps)
                 {filtered ? `${deals.length} מתוך ${total}` : total}
                 {filtered && <> <button className="link small" onClick={() => onFilter(NO_FILTER)}>ניקוי</button></>}
               </p>
-              <CurrencySwitch value={currency} onChange={setCurrency} />
+              <div className="tools">
+                <button className="btn" disabled={!deals.length} onClick={() => void exportExcel()}>ייצוא לאקסל</button>
+                <CurrencySwitch value={currency} onChange={setCurrency} />
+              </div>
             </div>
+            {exportError && <p className="err" role="alert" style={{ marginBottom: 10 }}>{exportError}</p>}
             {deals.length === 0 ? <Message>לא נמצאו עסקאות שמתאימות לחיפוש.</Message> : <div className="list">
               <div className="row head" aria-hidden="true">
                 <span>תמונה</span><span>תכשיט</span><span>לקוח</span><span>תאריך</span><span>מחיר</span><span>עלות</span><span>רווח</span>
