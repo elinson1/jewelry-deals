@@ -1,5 +1,5 @@
 import type { ReadyPhoto } from './photos.ts';
-import type { Deal, DealInput, FieldErrors, Lists } from '../shared/model.ts';
+import type { Deal, DealInput, FieldErrors, ListKind, Lists } from '../shared/model.ts';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly fields?: FieldErrors) {
@@ -19,12 +19,18 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+const JSON_TYPE = { 'Content-Type': 'application/json' };
+
 export const api = {
   lists: () => call<Lists>('/lists'),
+  addListValue: (kind: ListKind, name: string) =>
+    call<{ id: string; lists: Lists }>(`/lists/${kind}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ name }) }),
+  changeListValue: (kind: ListKind, id: string, change: { name?: string; isHidden?: boolean }) =>
+    call<Lists>(`/lists/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', headers: JSON_TYPE, body: JSON.stringify(change) }),
   deals: () => call<Deal[]>('/deals'),
   deal: (id: string) => call<Deal>(`/deals/${encodeURIComponent(id)}`),
   saveDeal: (id: string, input: DealInput) =>
-    call<Deal>(`/deals/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
+    call<Deal>(`/deals/${id}`, { method: 'PUT', headers: JSON_TYPE, body: JSON.stringify(input) }),
   deleteDeal: (id: string) => call<{ ok: true }>(`/deals/${id}`, { method: 'DELETE' }),
   addPhoto: (dealId: string, id: string, { file, thumb }: ReadyPhoto) => {
     const body = new FormData();

@@ -11,6 +11,7 @@ export function DealList({ deals, lists }: { deals: Deal[]; lists: Lists }) {
     <main className="app">
       <header className="top">
         <h1>עסקאות</h1>
+        <Link className="btn" href="/settings">הגדרות</Link>
         <Link className="btn main new" href="/deals/new">עסקה חדשה</Link>
       </header>
       <div className="wrap">

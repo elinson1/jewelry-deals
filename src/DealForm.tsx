@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, STONE_ORIGINS,
+  CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, LIST_NAMES, STONE_ORIGINS,
   type Deal, type FieldErrors, type ListKind, type Lists,
 } from '../shared/model.ts';
 import { formatMoney, toDecimalText } from '../shared/money.ts';
@@ -9,9 +9,11 @@ import { api, ApiError } from './api.ts';
 import { formatDate } from './format.ts';
 import { formFromDeal, liveTotals, newForm, newStone, toInput, totalCarats, type FormState, type MoneyText, type StoneForm } from './formState.ts';
 import { PhotoPicker, type FormPhoto } from './PhotoPicker.tsx';
-import { Confirm } from './ui.tsx';
+import { Confirm, NameDialog } from './ui.tsx';
 
 type Option = readonly [value: string, label: string];
+/** The value of the last option in a list that can grow. */
+const ADD = '+';
 const same = (values: readonly (string | number)[]): Option[] => values.map((v) => [String(v), String(v)]);
 const entries = (map: Record<string, string>): Option[] => Object.entries(map);
 
@@ -37,13 +39,21 @@ function Field({ path, label, required = false, className = 's6', hint, errors, 
   );
 }
 
-export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; lists: Lists; onSaved: (deal: Deal) => void; onCancel: () => void }) {
+interface DealFormProps {
+  deal?: Deal;
+  lists: Lists;
+  onLists: (lists: Lists) => void;
+  onSaved: (deal: Deal) => void;
+  onCancel: () => void;
+}
+export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormProps) {
   const [form, setForm] = useState<FormState>(() => (deal ? formFromDeal(deal) : newForm()));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [adding, setAdding] = useState<{ kind: ListKind; choose: (id: string) => void }>();
   const [rateState, setRateState] = useState<'idle' | 'loading' | 'failed'>('idle');
   // Created once, so sending again after a network failure updates the same deal and does not add another.
   const [id] = useState(() => deal?.id ?? crypto.randomUUID());
@@ -154,6 +164,8 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
   }
 
   const options = (kind: ListKind, current: string): Option[] => lists[kind].filter((v) => !v.isHidden || v.id === current).map((v) => [v.id, v.name]);
+  const listSelect = (kind: ListKind, path: string, label: string, value: string, choose: (id: string) => void) =>
+    select(path, label, value, [...options(kind, value), [ADD, '+ הוספת חדש']], (v) => (v === ADD ? setAdding({ kind, choose }) : choose(v)), true);
   const select = (path: string, label: string, value: string, opts: Option[], onChange: (v: string) => void, required: boolean, className = 's3 half') => (
     <Field {...{ path, label, required, className, errors }}>
       {(p) => (
@@ -230,7 +242,7 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
         <section className="sec">
           <h2>תכשיט ותמונות</h2>
           <div className="g">
-            {select('jewelryTypeId', 'סוג התכשיט', form.jewelryTypeId, options('jewelry_type', form.jewelryTypeId), (v) => set({ jewelryTypeId: v }), true)}
+            {listSelect('jewelry_type', 'jewelryTypeId', 'סוג התכשיט', form.jewelryTypeId, (v) => set({ jewelryTypeId: v }))}
             {numeric('goldWeight', 'משקל הזהב (גרם)', form.goldWeight, (v) => set({ goldWeight: v }))}
             {select('goldKarat', 'קראט הזהב', form.goldKarat, same(GOLD_KARATS), (v) => set({ goldKarat: v }), true)}
             {select('goldColor', 'צבע הזהב', form.goldColor, entries(GOLD_COLORS), (v) => set({ goldColor: v }), true)}
@@ -272,12 +284,12 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
                     <button type="button" className="link del" onClick={() => setStones((all) => all.toSpliced(i, 1))}>הסרה</button>
                   </div>
                   <div className="g">
-                    {select(at('stoneTypeId'), 'סוג האבן', s.stoneTypeId, options('stone_type', s.stoneTypeId),
-                      (v) => setStone(i, { stoneTypeId: v, ...(diamond !== (v === DIAMOND_ID) && { color: '', clarity: '' }) }), true)}
+                    {listSelect('stone_type', at('stoneTypeId'), 'סוג האבן', s.stoneTypeId,
+                      (v) => setStone(i, { stoneTypeId: v, ...(diamond !== (v === DIAMOND_ID) && { color: '', clarity: '' }) }))}
                     {numeric(at('quantity'), 'כמות', s.quantity, (v) => setStone(i, { quantity: v }), 'numeric')}
                     {numeric(at('weightEach'), 'משקל לאבן (קראט)', s.weightEach, (v) => setStone(i, { weightEach: v }))}
                     {select(at('origin'), 'מקור האבן', s.origin, entries(STONE_ORIGINS), (v) => setStone(i, { origin: v }), true)}
-                    {select(at('shapeId'), 'צורה', s.shapeId, options('shape', s.shapeId), (v) => setStone(i, { shapeId: v }), true)}
+                    {listSelect('shape', at('shapeId'), 'צורה', s.shapeId, (v) => setStone(i, { shapeId: v }))}
                     {describe('color', 'צבע', DIAMOND_COLORS)}
                     {describe('clarity', 'ניקיון', DIAMOND_CLARITIES)}
                     {select(at('cut'), 'ליטוש', s.cut, same(CUTS), (v) => setStone(i, { cut: v }), false)}
@@ -323,6 +335,15 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
           <button className="btn main" disabled={saving || preparing} onClick={() => void save()}>{saving ? 'שומר...' : photosLeft ? 'ניסיון נוסף' : 'שמירה'}</button>
         </div>
       </div>
+      {adding && (
+        <NameDialog title="הוספה לרשימה" label={LIST_NAMES[adding.kind]} onCancel={() => setAdding(undefined)}
+          onSave={async (name) => {
+            const added = await api.addListValue(adding.kind, name);
+            onLists(added.lists);
+            adding.choose(added.id);
+            setAdding(undefined);
+          }} />
+      )}
       {leaving && (
         <Confirm title={photosLeft ? 'לצאת בלי התמונות?' : 'לצאת בלי לשמור?'} confirm="יציאה בלי שמירה" cancel="המשך עריכה" onConfirm={onCancel} onCancel={() => setLeaving(false)}>
           {photosLeft ? 'העסקה שמורה. השינויים בתמונות שלא עודכנו, ופרטים ששונו מאז, לא יישמרו.' : 'הפרטים שהוזנו בטופס לא יישמרו.'}

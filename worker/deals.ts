@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { Currency, Deal, DealInput, FieldErrors, ListKind, Lists, Money, StoneInput } from '../shared/model.ts';
+import type { Currency, Deal, DealInput, Money, StoneInput } from '../shared/model.ts';
 
 export type Row = Record<string, string | number | null>;
 
@@ -81,25 +81,4 @@ export async function saveDeal(db: D1Database, id: string, input: DealInput): Pr
 export async function deleteDeal(db: D1Database, id: string): Promise<boolean> {
   const r = await db.prepare('UPDATE deals SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').bind(new Date().toISOString(), id).run();
   return r.meta.changes > 0;
-}
-
-export async function getLists(db: D1Database): Promise<Lists> {
-  const { results } = await db.prepare('SELECT * FROM list_values ORDER BY position, created_at').all<Row>();
-  const of = (kind: ListKind) => results.filter((r) => r.kind === kind)
-    .map((r) => ({ id: r.id as string, name: r.name as string, isHidden: r.is_hidden === 1, isSystem: r.is_system === 1 }));
-  return { jewelry_type: of('jewelry_type'), stone_type: of('stone_type'), shape: of('shape') };
-}
-
-/** Field rules cannot see the lists, so the chosen values are checked against the database here. */
-export function checkListValues(d: DealInput, lists: Lists): FieldErrors {
-  const errors: FieldErrors = {};
-  const check = (kind: ListKind, id: string, path: string) => {
-    if (!lists[kind].some((v) => v.id === id)) errors[path] = 'הערך לא קיים ברשימה. צריך לבחור שוב';
-  };
-  check('jewelry_type', d.jewelryTypeId, 'jewelryTypeId');
-  d.stones.forEach((s, i) => {
-    check('stone_type', s.stoneTypeId, `stones.${i}.stoneTypeId`);
-    check('shape', s.shapeId, `stones.${i}.shapeId`);
-  });
-  return errors;
 }

@@ -33,6 +33,13 @@ export interface ListValue {
   isHidden: boolean;
   isSystem: boolean;
 }
+export const LIST_NAMES: Record<ListKind, string> = { jewelry_type: 'סוג תכשיט', stone_type: 'סוג אבן', shape: 'צורה' };
+export const MAX_LIST_NAME = 50;
+
+export const cleanName = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ');
+/** Two names with the same result are the same value. */
+export const normalizeName = (name: string) => cleanName(name).toLowerCase();
+
 export type Lists = Record<ListKind, ListValue[]>;
 
 export interface StoneInput {

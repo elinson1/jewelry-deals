@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
-import { MAX_PHOTOS, type DealInput } from '../shared/model.ts';
+import { cleanName, LIST_KINDS, MAX_LIST_NAME, MAX_PHOTOS, type DealInput, type ListKind } from '../shared/model.ts';
 import { cleanDeal, isRealDate, todayInIsrael, validateDeal } from '../shared/validate.ts';
-import { checkListValues, deleteDeal, getDeal, getLists, listDeals, saveDeal } from './deals.ts';
+import { deleteDeal, getDeal, listDeals, saveDeal } from './deals.ts';
 import type { Env } from './index.ts';
+import { addListValue, changeListValue, checkListValues, getLists } from './lists.ts';
 import { addPhoto, deletePhoto, readPhoto } from './photos.ts';
 import { fetchRate } from './rate.ts';
 
@@ -25,6 +26,32 @@ export function createApp(getRate = fetchRate) {
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.get('/lists', async (c) => c.json(await getLists(c.env.DB)));
+  const isKind = (kind: string): kind is ListKind => LIST_KINDS.includes(kind as ListKind);
+  const badName = (name: unknown) => typeof name !== 'string' || !cleanName(name) || cleanName(name).length > MAX_LIST_NAME;
+  const BAD_NAME = { error: `צריך לכתוב שם, עד ${MAX_LIST_NAME} תווים` };
+
+  app.post('/lists/:kind', async (c) => {
+    const kind = c.req.param('kind');
+    const body = await c.req.json<{ name?: string } | null>().catch(() => null);
+    if (!isKind(kind)) return c.notFound();
+    if (badName(body?.name)) return c.json(BAD_NAME, 400);
+    const id = await addListValue(c.env.DB, kind, body!.name!);
+    return c.json({ id, lists: await getLists(c.env.DB) });
+  });
+
+  app.patch('/lists/:kind/:id', async (c) => {
+    const kind = c.req.param('kind');
+    const body = await c.req.json<{ name?: string; isHidden?: boolean } | null>().catch(() => null);
+    if (!isKind(kind)) return c.notFound();
+    if (!body || (body.name !== undefined && badName(body.name))) return c.json(BAD_NAME, 400);
+    if (body.isHidden !== undefined && typeof body.isHidden !== 'boolean') return c.json({ error: INVALID }, 400);
+    const result = await changeListValue(c.env.DB, kind, c.req.param('id'), body);
+    if (result === 'missing') return c.json({ error: 'הערך לא נמצא' }, 404);
+    if (result === 'fixed') return c.json({ error: 'זה ערך קבוע, ואי אפשר לשנות אותו' }, 409);
+    if (result === 'taken') return c.json({ error: 'השם כבר קיים ברשימה' }, 409);
+    return c.json(await getLists(c.env.DB));
+  });
+
   app.get('/rate', async (c) => {
     const date = c.req.query('date');
     if (!isRealDate(date) || date > todayInIsrael()) return c.json({ error: 'התאריך אינו תקין' }, 400);

@@ -26,7 +26,7 @@ function Large({ photos, name, at, onMove, onClose }: { photos: string[]; name: 
       <img key={photos[at]} src={photoUrl(photos[at]!)} alt={`${name}, תמונה ${at + 1} מתוך ${photos.length}`} />
       <div className="acts">
         {photos.length > 1 && <button className="btn" onClick={() => move(-1)}>הקודמת</button>}
-        {photos.length > 1 && <span className="num">{at + 1} / {photos.length}</span>}
+        {photos.length > 1 && <span className="num">{at + 1} מתוך {photos.length}</span>}
         {photos.length > 1 && <button className="btn" onClick={() => move(1)}>הבאה</button>}
         <button className="btn" autoFocus onClick={onClose}>סגירה</button>
       </div>

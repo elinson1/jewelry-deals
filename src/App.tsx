@@ -4,6 +4,7 @@ import { api, ApiError } from './api.ts';
 import { DealForm } from './DealForm.tsx';
 import { DealList } from './DealList.tsx';
 import { DealPage } from './DealPage.tsx';
+import { Settings } from './Settings.tsx';
 import { go, usePath } from './router.tsx';
 import { Message } from './ui.tsx';
 
@@ -33,12 +34,13 @@ export function App() {
   if (path === '/') {
     return <>{error && <p className="note" role="alert" style={{ margin: 0, borderRadius: 0 }}>הרשימה לא עודכנה. {error}</p>}<DealList deals={deals} lists={lists} /></>;
   }
-  if (section === 'deals' && id === 'new' && !action) return <DealForm key="new" lists={lists} onSaved={saved} onCancel={() => go('/')} />;
+  if (path === '/settings') return <Settings lists={lists} onLists={setLists} />;
+  if (section === 'deals' && id === 'new' && !action) return <DealForm key="new" lists={lists} onLists={setLists} onSaved={saved} onCancel={() => go('/')} />;
   if (section === 'deals' && id && (!action || action === 'edit')) {
     return (
       <OneDeal key={path} id={id}>
         {(deal) => action
-          ? <DealForm deal={deal} lists={lists} onSaved={saved} onCancel={() => go(`/deals/${id}`, { replace: true })} />
+          ? <DealForm deal={deal} lists={lists} onLists={setLists} onSaved={saved} onCancel={() => go(`/deals/${id}`, { replace: true })} />
           : <DealPage deal={deal} lists={lists} onDeleted={() => { setDeals((all) => all?.filter((d) => d.id !== id)); go('/', { replace: true }); }} />}
       </OneDeal>
     );

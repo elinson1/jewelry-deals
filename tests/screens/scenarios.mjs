@@ -126,7 +126,7 @@ export const scenarios = {
     await page.click('.gallery button');
     await until(page, () => document.querySelector('dialog.large img')?.naturalWidth > 0);
     await press(page, 'הבאה', 'dialog');
-    assert.match(await text(page, 'dialog .num'), /2 \/ 3/);
+    assert.match(await text(page, 'dialog .num'), /2 מתוך 3/);
     await noSidewaysScroll(page);
     await shot('photo-large-phone', { fullPage: false });
     await press(page, 'סגירה', 'dialog');
@@ -215,6 +215,61 @@ export const scenarios = {
     await page.waitForSelector('h1');
     await until(page, () => document.body.innerText.includes('עסק'));
     assert.equal(await row(), undefined);
+  },
+  async 'רשימות: הוספה מתוך הטופס, בלי כפילויות'({ page, base, shot }) {
+    await open(page, base);
+    await fillExample(page, 'רשימות');
+    const add = async (id, name) => {
+      await page.select(`[id="${id}"]`, '+');
+      await page.waitForSelector('#new-name');
+      await fill(page, 'new-name', name);
+      await page.keyboard.press('Enter');
+      await until(page, () => !document.querySelector('dialog'));
+    };
+    const chosen = (id) => page.$eval(`[id="${id}"]`, (e) => e.selectedOptions[0].text);
+    await page.select('#jewelryTypeId', '+');
+    await page.waitForSelector('#new-name');
+    await shot('list-add', { fullPage: false });
+    await press(page, 'ביטול', 'dialog');
+    assert.equal(await chosen('jewelryTypeId'), 'טבעת', 'cancel keeps the previous choice');
+    await add('jewelryTypeId', 'Broche');
+    assert.equal(await chosen('jewelryTypeId'), 'Broche');
+    assert.equal(await value(page, 'customerName'), 'רשימות');
+    await add('jewelryTypeId', '  broche ');
+    assert.equal(await chosen('jewelryTypeId'), 'Broche');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { weight: '1', color: 'F' });
+    await add('stones-0-stoneTypeId', 'טופז');
+    assert.deepEqual([await chosen('stones-0-stoneTypeId'), await value(page, 'stones-0-color')], ['טופז', '']);
+    await add('stones-0-shapeId', 'טרפז');
+    await press(page, 'שמירה');
+    await saved(page, base);
+    const lists = await (await fetch(`${base}/api/lists`)).json();
+    assert.equal(lists.jewelry_type.filter((v) => v.name.toLowerCase() === 'broche').length, 1);
+  },
+  async 'רשימות: תיקון שם והסתרה בהגדרות'({ page, base, shot }) {
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(base);
+    await press(page, 'הגדרות');
+    await page.waitForSelector('[aria-label="תיקון השם: Broche"]');
+    await page.click('[aria-label="תיקון השם: Broche"]');
+    await fill(page, 'new-name', 'טבעת');
+    await press(page, 'שמירה', 'dialog');
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('השם כבר קיים ברשימה'));
+    await fill(page, 'new-name', 'סיכה');
+    await press(page, 'שמירה', 'dialog');
+    await page.waitForSelector('[aria-label="הסתרה: סיכה"]');
+    await page.click('[aria-label="הסתרה: סיכה"]');
+    await page.waitForSelector('[aria-label="החזרה: סיכה"]');
+    assert.equal(await page.$('[aria-label="הסתרה: יהלום"]'), null);
+    await noSidewaysScroll(page);
+    await shot('settings-phone');
+    await press(page, 'חזרה לרשימה');
+    await until(page, () => [...document.querySelectorAll('a.row')].some((r) => /סיכה[^]*רשימות/.test(r.innerText)));
+    await page.goto(`${base}/deals/new`);
+    await page.waitForSelector('#jewelryTypeId');
+    assert.ok(!(await page.$$eval('#jewelryTypeId option', (o) => o.map((x) => x.text))).includes('סיכה'));
   },
   async 'ניהול: רשימה וכרטיס בטלפון'({ page, base, shot }) {
     await page.setViewport(PHONE);

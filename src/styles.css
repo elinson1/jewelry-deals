@@ -103,6 +103,13 @@ a.row:focus-visible { outline-offset: -4px; }
 .photos li { position: relative; width: 112px; text-align: center; }
 .photos img { width: 112px; height: 112px; object-fit: cover; border-radius: 6px; background: var(--photo); display: block; }
 .photos .tag { position: absolute; top: 6px; inset-inline-start: 6px; background: #fff; border-radius: 5px; padding: 0 7px; font-size: 13px; font-weight: 500; }
+.values { list-style: none; margin: 0; padding: 0; }
+.values li { display: flex; align-items: center; gap: 4px 16px; border-top: 1px solid var(--line); min-height: 48px; }
+.values li:first-child { border: 0; }
+.values .n { flex: 1; overflow-wrap: anywhere; }
+.values .off { color: var(--soft); }
+.settings .sec h3 { font-size: 16px; font-weight: 700; margin: 18px 0 4px; }
+.settings .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; }
 .pickers { display: flex; gap: 10px; flex-wrap: wrap; }
 @media not (pointer: coarse) { .btn.touch { display: none; } }
 .gallery { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
@@ -139,6 +146,11 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
   .g { gap: 14px 12px; }
   .s3, .s4, .s6 { grid-column: span 12; }
   .half { grid-column: span 6; }
+  .photos { gap: 10px; }
+  .photos li { width: calc((100% - 20px) / 3); }
+  .photos img, .gallery img { width: 100%; height: auto; aspect-ratio: 1; }
+  .gallery button { width: calc((100% - 20px) / 3); }
+  .settings .cols { grid-template-columns: 1fr; }
   .sh b { flex: 1; }
   .sh .sub { order: 3; flex: 0 0 100%; margin-top: -8px; }
   .save .in { padding: 10px 14px; gap: 8px 18px; }
