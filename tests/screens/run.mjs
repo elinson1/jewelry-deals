@@ -1,0 +1,57 @@
+// Runs the screens in a real browser (installed Edge or Chrome), on a separate copy with temporary data.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { scenarios } from './scenarios.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const data = mkdtempSync(join(tmpdir(), 'jewelry-test-'));
+const shots = join(root, 'test-results');
+mkdirSync(shots, { recursive: true });
+const base = 'http://127.0.0.1:5190';
+const server = spawn(process.execPath, ['scripts/dev.mjs'], { cwd: root, env: { ...process.env, WEB_PORT: '5190', API_PORT: '8790', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+let log = '';
+server.stdout.on('data', (d) => { log += d; });
+server.stderr.on('data', (d) => { log += d; });
+let browser, failed = 0;
+try {
+  for (let i = 0; ; i++) {
+    if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break;
+    if (i > 60 || server.exitCode !== null) throw new Error(`The server did not start\n${log}`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const executablePath = [process.env.BROWSER_PATH, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find((p) => p && existsSync(p));
+  browser = await puppeteer.launch({ executablePath, headless: true });
+  const only = process.argv[2];
+  for (const [name, run] of Object.entries(scenarios).filter(([n]) => !only || n.includes(only))) {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    const problems = [];
+    page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    page.setDefaultTimeout(8000);
+    try {
+      await run({ page, base, shot: (n, o) => page.screenshot({ path: join(shots, `${n}.png`), fullPage: true, ...o }) });
+      if (problems.length) throw new Error(problems.join('\n'));
+      console.log(`✔ ${name}`);
+    } catch (e) {
+      failed++;
+      console.log(`✘ ${name}\n  ${e.stack}`);
+      await page.screenshot({ path: join(shots, `failed-${failed}.png`) }).catch(() => {});
+    }
+    await context.close();
+  }
+} catch (e) {
+  failed++;
+  console.error(e);
+} finally {
+  await browser?.close();
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  else server.kill();
+  await new Promise((r) => setTimeout(r, 500));
+  rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+}
+console.log(failed ? `${failed} failed` : 'All screen tests passed');
+process.exit(failed ? 1 : 0);

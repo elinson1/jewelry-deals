@@ -1,4 +1,11 @@
+import '@fontsource/heebo/hebrew-400.css';
+import '@fontsource/heebo/hebrew-500.css';
+import '@fontsource/heebo/hebrew-700.css';
+import '@fontsource/heebo/latin-400.css';
+import '@fontsource/heebo/latin-500.css';
+import '@fontsource/heebo/latin-700.css';
 import { createRoot } from 'react-dom/client';
+import { App } from './App.tsx';
+import './styles.css';
 
-const res = await fetch('/api/health').then((r) => r.json());
-createRoot(document.getElementById('root')!).render(<h1>ניהול עסקאות: השרת {res.ok ? 'עונה' : 'לא עונה'}</h1>);
+createRoot(document.getElementById('root')!).render(<App />);

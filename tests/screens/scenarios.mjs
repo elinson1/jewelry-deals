@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { DESKTOP, fill, fillExample, fillStone, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
+
+const open = async (page, base, size = DESKTOP, reply) => {
+  await page.setViewport(size);
+  await mockRate(page, reply);
+  await page.goto(`${base}/deals/new`);
+  await page.waitForSelector('#customerName');
+};
+const saved = async (page, base) => {
+  await until(page, () => document.title.startsWith('saved ') || /^\/deals\/[0-9a-f-]{36}$/.test(location.pathname));
+  const id = (await page.title()).startsWith('saved ') ? (await page.title()).slice(6) : new URL(page.url()).pathname.slice(7);
+  return (await fetch(`${base}/api/deals/${id}`)).json();
+};
+
+export const scenarios = {
+  async 'טופס: עסקה מלאה ממחשב'({ page, base, shot }) {
+    await open(page, base);
+    await until(page, () => document.querySelector('#usdRate').value === '3.379');
+    await fillExample(page);
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { weight: '1', color: 'F', clarity: 'VS1' });
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 1, { quantity: '4', weight: '0.05', color: 'G' });
+    assert.equal(await text(page, '.save .in'), 'עלות 6,179 ₪ רווח 3,821 ₪ שמירה');
+    await shot('form-desktop');
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    assert.equal(deal.customerName, 'נועה לוי');
+    assert.deepEqual([deal.price.amount, deal.stonesCost, deal.usdRate, deal.usdRateDate, deal.goldWeight], [1_000_000, { amount: 100_000, currency: 'USD' }, 33_790, '2026-12-16', 420]);
+    assert.deepEqual(deal.stones.map((s) => [s.quantity, s.weightEach, s.color]), [[1, 1000, 'F'], [4, 50, 'G']]);
+  },
+  async 'טופס: עסקה מלאה מטלפון'({ page, base, shot }) {
+    await open(page, base, PHONE);
+    await fillExample(page, 'דניאל כהן');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { quantity: '2', weight: '0.5' });
+    await noSidewaysScroll(page);
+    await shot('form-phone');
+    await press(page, 'שמירה');
+    assert.equal((await saved(page, base)).stones[0].weightEach, 500);
+  },
+  async 'טופס: שדות חסרים חוסמים שמירה ולא מוחקים'({ page, base, shot }) {
+    await open(page, base);
+    await fill(page, 'price', '3,5');
+    await press(page, '+ הוספת אבן');
+    await press(page, 'שמירה');
+    await page.waitForSelector('[aria-invalid=true]');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'customerName');
+    const bad = await page.$$eval('[aria-invalid=true]', (x) => x.map((e) => e.id));
+    assert.deepEqual(bad, ['customerName', 'price', 'jewelryTypeId', 'goldWeight', 'goldKarat', 'goldColor', 'stones-0-weightEach', 'stones-0-origin', 'stones-0-shapeId', 'goldCost']);
+    assert.equal(await value(page, 'price'), '3,5');
+    await shot('form-errors');
+    await fill(page, 'customerName', 'א');
+    assert.equal(await page.$('#customerName-err'), null);
+  },
+  async 'טופס: השער מתעדכן לפי תאריך ולא מחליף הקלדה ידנית'({ page, base }) {
+    await open(page, base, DESKTOP, (date) => (date === '2026-12-12' ? { rate: 33_260, date: '2026-12-11' } : { rate: 33_790, date: '2026-12-16' }));
+    await setDate(page, '2026-12-12');
+    await until(page, () => document.querySelector('#usdRate').value === '3.326' && document.body.innerText.includes('בנק ישראל, 11.12.2026'));
+    await fill(page, 'usdRate', '3.5');
+    await setDate(page, '2026-12-16');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await value(page, 'usdRate'), '3.5');
+    await press(page, 'החלפה בשער של בנק ישראל');
+    await until(page, () => document.querySelector('#usdRate').value === '3.379');
+  },
+  async 'טופס: כשבנק ישראל לא זמין שומרים עם שער ידני'({ page, base }) {
+    await open(page, base, DESKTOP, () => null);
+    await until(page, () => document.body.innerText.includes('לא התקבל שער מבנק ישראל'));
+    await fillExample(page);
+    assert.match(await text(page, '.save .in'), /עלות - רווח -/);
+    await fill(page, 'usdRate', '3.4');
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    assert.deepEqual([deal.usdRate, deal.usdRateSource, deal.usdRateDate], [34_000, 'manual', null]);
+  },
+  async 'טופס: אבן אחרת, סכום כולל ועלויות נוספות'({ page, base }) {
+    await open(page, base);
+    await fillExample(page);
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { weight: '1', color: 'F', clarity: 'VS1' });
+    await pick(page, 'stones-0-stoneTypeId', 'ספיר');
+    assert.deepEqual([await value(page, 'stones-0-color'), await value(page, 'stones-0-clarity')], ['', '']);
+    await fill(page, 'stones-0-color', 'כחול עמוק');
+    await fill(page, 'extraCost', '50');
+    await press(page, 'שמירה');
+    await page.waitForSelector('#extraCostDetails-err');
+    await press(page, 'סכום כולל בלבד');
+    await fill(page, 'totalCost', '6000');
+    assert.match(await text(page, '.save .in'), /רווח 4,000 ₪/);
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    assert.deepEqual([deal.totalCost.amount, deal.goldCost, deal.extraCost, deal.stones[0].color], [600_000, null, null, 'כחול עמוק']);
+  },
+  async 'טופס: תקלת רשת לא מוחקת, וניסיון חוזר לא מכפיל'({ page, base }) {
+    const before = (await (await fetch(`${base}/api/deals`)).json()).length;
+    await open(page, base);
+    await fillExample(page, 'בדיקת רשת');
+    await until(page, () => document.querySelector('#usdRate').value);
+    await page.setOfflineMode(true);
+    await press(page, 'שמירה');
+    await until(page, () => document.body.innerText.includes('העסקה לא נשמרה. אין חיבור לשרת'));
+    assert.equal(await value(page, 'customerName'), 'בדיקת רשת');
+    await page.setOfflineMode(false);
+    await press(page, 'שמירה');
+    await saved(page, base);
+    assert.equal((await (await fetch(`${base}/api/deals`)).json()).length, before + 1);
+  },
+};

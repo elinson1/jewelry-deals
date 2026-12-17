@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+
+export const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+export const DESKTOP = { width: 1240, height: 860 };
+
+/** Answers rate requests without the internet. `reply` gets the date and returns a rate, or null for an outage. */
+export async function mockRate(page, reply = () => ({ rate: 33_790, date: '2026-12-16' })) {
+  await page.setRequestInterception(true);
+  page.on('request', async (r) => {
+    const url = new URL(r.url());
+    if (url.pathname !== '/api/rate') return r.continue();
+    const body = await reply(url.searchParams.get('date'));
+    return r.respond(body ? { contentType: 'application/json', body: JSON.stringify(body) } : { status: 502, contentType: 'application/json', body: '{"error":"x"}' });
+  });
+}
+/** Replaces the text of a field, the way a user would. */
+export async function fill(page, id, text) {
+  const field = await page.waitForSelector(`[id="${id}"]`);
+  await field.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.focus(); e.select?.(); });
+  await page.keyboard.press('Backspace');
+  if (text) await page.keyboard.type(text);
+}
+export const pick = async (page, id, label) => {
+  const value = await page.$eval(`[id="${id}"]`, (e, t) => [...e.options].find((o) => o.text === t)?.value, label);
+  assert.ok(value !== undefined, `"${label}" is missing in ${id}`);
+  await page.select(`[id="${id}"]`, value);
+};
+export async function press(page, text, scope = 'body') {
+  const el = await page.waitForFunction((t, s) => [...document.querySelectorAll(`${s} button, ${s} a, ${s} label.chk`)].find((b) => b.textContent.trim() === t && b.offsetParent), {}, text, scope);
+  await el.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.click(); });
+}
+export const text = (page, selector) => page.$eval(selector, (e) => e.innerText.replace(/\s+/g, ' ').trim());
+export const value = (page, id) => page.$eval(`[id="${id}"]`, (e) => e.value);
+export const until = (page, fn, ...args) => page.waitForFunction(fn, {}, ...args);
+export async function setDate(page, date) {
+  await page.$eval('#dealDate', (e, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  }, date);
+}
+export async function noSidewaysScroll(page) {
+  const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  assert.ok(scroll <= width, `the page is wider than the screen: ${scroll} > ${width}`);
+}
+/** Fills the example deal from chapter 4 of the spec. */
+export async function fillExample(page, customer = 'נועה לוי') {
+  await fill(page, 'customerName', customer);
+  await fill(page, 'price', '10,000');
+  await pick(page, 'jewelryTypeId', 'טבעת');
+  await fill(page, 'goldWeight', '4.2');
+  await pick(page, 'goldKarat', '18');
+  await pick(page, 'goldColor', 'צהוב');
+  await fill(page, 'goldCost', '2000');
+  await fill(page, 'stonesCost', '1000');
+  await page.select('[aria-label="מטבע: עלות האבנים"]', 'USD');
+  await fill(page, 'laborCost', '800');
+}
+export async function fillStone(page, i, { quantity = '1', weight, origin = 'טבעי', shape = 'עגול', color, clarity }) {
+  await fill(page, `stones-${i}-quantity`, quantity);
+  await fill(page, `stones-${i}-weightEach`, weight);
+  await pick(page, `stones-${i}-origin`, origin);
+  await pick(page, `stones-${i}-shapeId`, shape);
+  if (color) await pick(page, `stones-${i}-color`, color);
+  if (clarity) await pick(page, `stones-${i}-clarity`, clarity);
+}
