@@ -5,7 +5,7 @@ import { api, ApiError } from './api.ts';
 import { prepareAnother, storedDraft } from './draft.ts';
 import { formatDate, nameOf } from './format.ts';
 import { Gallery } from './Gallery.tsx';
-import { go, Link } from './router.tsx';
+import { back, go, Link, PageTitle } from './router.tsx';
 import { Amount, Confirm, CurrencySwitch, useCurrency } from './ui.tsx';
 
 const PART_NAMES: Record<CostPart, string> = { goldCost: 'עלות הזהב', stonesCost: 'עלות האבנים', laborCost: 'עלות העבודה', extraCost: 'עלויות נוספות' };
@@ -13,7 +13,13 @@ const Fact = ({ name, wide, children }: { name: string; wide?: boolean; children
   <div className={wide ? 'wide' : undefined}><dt>{name}</dt><dd>{children}</dd></div>
 );
 
-export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists; onDeleted: () => void }) {
+interface DealPageProps {
+  deal: Deal;
+  lists: Lists;
+  justSaved?: { isNew: boolean };
+  onDeleted: () => void;
+}
+export function DealPage({ deal, lists, justSaved, onDeleted }: DealPageProps) {
   const [currency, setCurrency] = useCurrency();
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -39,14 +45,24 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
     }
   }
 
+  const anotherButton = <button className="btn" onClick={() => (storedDraft() ? setReplacing(true) : another())}>תכשיט נוסף מאותה עסקה</button>;
+  // The figures above are converted to the display currency, so an amount that was entered in the other one is also shown as it was entered.
+  const entered = ([['המחיר ששולם', deal.price], ['העלות', deal.totalCost]] as const).filter(([, m]) => m && m.currency !== currency);
+
   return (
     <main className="app">
       <header className="top">
-        <h1>{type}, {deal.customerName}</h1>
-        <Link className="btn" href="/">חזרה לרשימה</Link>
+        <PageTitle>{`${type}, ${deal.customerName}`}</PageTitle>
+        <Link className="btn" href="/" onGo={back}>חזרה לרשימה</Link>
         <button className="btn main" onClick={() => go(`/deals/${deal.id}/edit`)}>עריכה</button>
       </header>
       <div className="wrap">
+        {justSaved && (
+          <div className="note done" role="status">
+            <span>{justSaved.isNew ? 'העסקה נשמרה.' : 'השינויים נשמרו.'}</span>
+            {justSaved.isNew && anotherButton}
+          </div>
+        )}
         <section className="sec">
           <div className="bar">
             <p className="sub">{formatDate(deal.dealDate)}{deal.isPartOfLargerDeal && ', חלק מעסקה עם כמה תכשיטים'}</p>
@@ -61,6 +77,7 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
             לפני מע"מ. שער להמרה: <bdi dir="ltr">{toDecimalText(deal.usdRate, DECIMALS.rate)}</bdi>,{' '}
             {deal.usdRateDate ? `בנק ישראל, ${formatDate(deal.usdRateDate)}` : 'הוקלד ידנית'}
           </p>
+          {entered.length > 0 && <p className="hint">כפי שהוזן: {entered.map(([name, m], i) => <span key={name}>{i > 0 && ', '}{name} <Amount value={m!.amount} currency={m!.currency} /></span>)}</p>}
           {warnings(deal, t.profit).map((w) => <p className="note" key={w}>{w}</p>)}
         </section>
 
@@ -114,7 +131,7 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
           </section>
         )}
         <div className="bar">
-          <button className="btn" onClick={() => (storedDraft() ? setReplacing(true) : another())}>תכשיט נוסף מאותה עסקה</button>
+          {!justSaved?.isNew && anotherButton}
           <button className="btn danger" onClick={() => setAsking(true)}>מחיקת העסקה</button>
         </div>
       </div>

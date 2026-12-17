@@ -52,8 +52,11 @@ describe('אזהרות', () => {
 
 describe('קריאה והצגה של מספרים', () => {
   it.each([['10,000', 2, 1_000_000], ['4.2', 2, 420], [' 3.379 ', 4, 33_790], ['.5', 2, 50], ['0', 2, 0], ['1,234,567.89', 2, 123_456_789], ['1.15', 2, 115]])('%s', (text, decimals, expected) => {
-    expect(parseDecimal(text, decimals)).toBe(expected);
+    expect(parseDecimal(text, decimals, true)).toBe(expected);
   });
+  it.each(['0,305', '0,500', '1,25', '01,250'])('פסיק שאינו מפריד אלפים נדחה: %s', (text) => expect(parseDecimal(text, 3, true)).toBeNull());
+  it('במשקל אין פסיקים בכלל, כי 1,250 יכול להיות גם 1.250', () => expect(parseDecimal('1,250', 3)).toBeNull());
+  it('סימני כיוון סמויים מהעתקה לא מפריעים', () => expect(parseDecimal('\u200f1500\u200e', 2)).toBe(150_000));
   it.each(['', '.', 'abc', '-5', '3,5', '1.234', '10,00', '1e3', '5 5'])('דוחה "%s"', (text) => expect(parseDecimal(text, 2)).toBeNull());
   it('מציג סכומים', () => {
     expect(formatMoney(1_000_000, 'ILS')).toBe('10,000 ₪');
@@ -78,6 +81,8 @@ describe('כללי השדות', () => {
     ['תאריך שלא קיים', { dealDate: '2026-02-30' }, ['dealDate']],
     ['לקוח ריק', { customerName: '  ' }, ['customerName']],
     ['לקוח ארוך', { customerName: 'א'.repeat(101) }, ['customerName']],
+    ['לקוח מסימנים סמויים בלבד', { customerName: '\u200f\u200e' }, ['customerName']],
+    ['תאריך שער מאוחר מהעסקה', { usdRateDate: '2026-12-17' }, ['usdRate']],
     ['מחיר אפס', { price: ils(0) }, ['price']],
     ['מחיר חסר', { price: null }, ['price']],
     ['מחיר לא שלם', { price: ils(1.5) }, ['price']],

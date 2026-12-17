@@ -36,9 +36,12 @@ export interface ListValue {
 export const LIST_NAMES: Record<ListKind, string> = { jewelry_type: 'סוג תכשיט', stone_type: 'סוג אבן', shape: 'צורה' };
 export const MAX_LIST_NAME = 50;
 
-export const cleanName = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ');
-/** Two names with the same result are the same value. */
-export const normalizeName = (name: string) => cleanName(name).toLowerCase();
+/** Characters that cannot be seen, such as the direction marks that come along when text is copied from chat apps. */
+export const INVISIBLE = /[\u0000-\u0008\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
+export const cleanName = (name: string) => name.normalize('NFC').replace(INVISIBLE, '').trim().replace(/\s+/g, ' ');
+/** Two names with the same result are the same value. Keyboards type geresh and quotes in different ways. */
+export const normalizeName = (name: string) => cleanName(name).toLowerCase().replace(/[\u05f3\u2018\u2019`\u00b4]/g, "'").replace(/[\u05f4\u201c\u201d\u201e]/g, '"');
 
 export type Lists = Record<ListKind, ListValue[]>;
 

@@ -5,15 +5,34 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { strFromU8, unzipSync } from 'fflate';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import type { Backup } from '../shared/model.ts';
 
 const ORDER = ['list_values', 'deals', 'stones', 'photos'] as const; // each table refers only to earlier ones
 
+/** Compares every file with the checksum written in the zip. The unzip library does not, so a damaged backup could restore wrong amounts. */
+function checkFiles(zip: Uint8Array, files: Record<string, Uint8Array>) {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let end = zip.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('This is not a backup file');
+  let at = view.getUint32(end + 16, true);
+  const count = view.getUint16(end + 10, true);
+  if (count !== Object.keys(files).length) throw new Error('The backup file is damaged');
+  for (let i = 0; i < count; i++) {
+    const nameLength = view.getUint16(at + 28, true);
+    const name = strFromU8(zip.subarray(at + 46, at + 46 + nameLength));
+    if (!files[name] || crc32(files[name]) !== view.getUint32(at + 16, true)) throw new Error(`The backup file is damaged: ${name}`);
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+}
+
 export async function restoreBackup(zip: Uint8Array, { DB, PHOTOS }: { DB: D1Database; PHOTOS: R2Bucket }) {
   const files = unzipSync(zip);
   if (!files['data.json']) throw new Error('This is not a backup file: data.json is missing');
+  checkFiles(zip, files);
   const { format, tables } = JSON.parse(strFromU8(files['data.json'])) as Backup;
   if (format !== 1) throw new Error(`Unknown backup format: ${format}`);
   if (await DB.prepare('SELECT count(*) AS n FROM deals').first('n')) throw new Error('The system already has deals. A backup is restored only into an empty system.');
@@ -47,7 +66,9 @@ if (import.meta.main) {
   const { getPlatformProxy } = await import('wrangler');
   const proxy = await getPlatformProxy<{ DB: D1Database; PHOTOS: R2Bucket }>({ persist: { path: join(data, 'v3') } });
   try {
-    console.log('Restored:', JSON.stringify(await restoreBackup(zip, proxy.env)));
+    const result = await restoreBackup(zip, proxy.env);
+    console.log('Restored:', JSON.stringify(result));
+    if (result.missingPhotos) console.warn(`WARNING: ${result.missingPhotos} photos are not in the backup file and were not restored.`);
   } catch (e) {
     console.error((e as Error).message);
     process.exitCode = 1;

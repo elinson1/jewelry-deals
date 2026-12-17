@@ -1,8 +1,8 @@
 import {
-  COST_PARTS, DECIMALS, DIAMOND_ID,
+  COST_PARTS, DECIMALS, DIAMOND_ID, INVISIBLE,
   type CostMode, type CostPart, type Currency, type Deal, type DealInput, type Money, type RateSource, type StoneInput,
 } from '../shared/model.ts';
-import { parseDecimal, toDecimalText, totals, type Totals } from '../shared/money.ts';
+import { parseDecimal, toDecimalText, totals } from '../shared/money.ts';
 import { todayInIsrael } from '../shared/validate.ts';
 
 /** While typing, every number is kept as text, so nothing the user typed is lost or changed. */
@@ -71,11 +71,21 @@ export function formFromDeal(d: Deal): FormState {
 }
 
 /** Empty text becomes null ("missing"); text that is not a number becomes NaN, which the shared rules reject. */
-const number = (text: string, decimals: number) => (text.trim() ? (parseDecimal(text, decimals) ?? NaN) : null);
-const money = (m: MoneyText): Money | null => {
-  const amount = number(m.text, DECIMALS.money);
+const number = (text: string, decimals: number, thousands = false) => (text.trim() ? (parseDecimal(text, decimals, thousands) ?? NaN) : null);
+const SIGNS: Record<Currency, string> = { ILS: '₪', USD: '$' };
+export const money = (m: MoneyText): Money | null => {
+  // A pasted sign is accepted only when it matches the chosen currency; "$200" in a shekel field stays an error.
+  const text = m.text.replace(INVISIBLE, '').trim();
+  const sign = SIGNS[m.currency];
+  const amount = number(text.startsWith(sign) ? text.slice(1) : text.endsWith(sign) ? text.slice(0, -1) : text, DECIMALS.money, true);
   return amount === null ? null : { amount, currency: m.currency };
 };
+
+/** Nothing worth keeping as a draft. The date and the rate are filled in by the system. */
+export function isBlank(f: FormState): boolean {
+  const typed = ({ dealDate, usdRate, usdRateDate, usdRateSource, ...rest }: FormState) => JSON.stringify([rest, usdRateSource]);
+  return typed(f) === typed(newForm());
+}
 
 /** The result may still be invalid. It must pass validateDeal before it is sent. */
 export function toInput(f: FormState): DealInput {
@@ -95,16 +105,16 @@ export function toInput(f: FormState): DealInput {
   };
 }
 
-/** Cost and profit while typing. Null when a dollar amount cannot be converted because the rate is missing. */
-export function liveTotals(f: FormState): Totals | null {
+/** Cost and profit in shekels while typing. Null when a number is missing, cannot be read or cannot be converted,
+ *  so a figure that looks final is never based on part of the data. */
+export function liveTotals(f: FormState): { cost: number | null; profit: number | null } {
   const d = toInput(f);
-  const usable = (m: Money | null): Money | null => (m && Number.isFinite(m.amount) ? m : null);
-  const parts = Object.fromEntries(COST_PARTS.map((p) => [p, usable(d[p])])) as Record<CostPart, Money | null>;
-  const price = usable(d.price) ?? { amount: 0, currency: 'ILS' };
-  const totalCost = usable(d.totalCost);
-  const used = [price, ...(d.costMode === 'total' ? [totalCost] : Object.values(parts))];
-  if (!(d.usdRate > 0) && used.some((m) => m?.currency === 'USD' && m.amount > 0)) return null;
-  return totals({ ...parts, price, costMode: d.costMode, totalCost, usdRate: d.usdRate > 0 ? d.usdRate : 1 }, 'ILS');
+  const ready = (amounts: Money[]) => amounts.length > 0 && amounts.every((m) => Number.isFinite(m.amount) && (m.currency === 'ILS' || m.amount === 0 || d.usdRate > 0));
+  const costs = (d.costMode === 'total' ? [d.totalCost] : COST_PARTS.map((p) => d[p])).filter((m) => m !== null);
+  if (!ready(costs)) return { cost: null, profit: null };
+  const hasPrice = !!d.price && ready([d.price]);
+  const t = totals({ ...d, price: hasPrice ? d.price : { amount: 0, currency: 'ILS' }, usdRate: d.usdRate > 0 ? d.usdRate : 1 }, 'ILS');
+  return { cost: t.cost, profit: hasPrice ? t.profit : null };
 }
 
 export function totalCarats(s: StoneForm): string | null {

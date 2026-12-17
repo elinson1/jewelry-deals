@@ -12,15 +12,15 @@ const deal = (change = {}): Deal => ({ ...sampleDeal(change), id: 'x1', photos: 
 function read(file: Uint8Array, n: number) {
   const xml = strFromU8(unzipSync(file)[`xl/worksheets/sheet${n}.xml`]!);
   const rows = [...xml.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map((r) => Object.fromEntries([...r[1]!.matchAll(/<c r="([A-Z]+)\d+"[^>]*>(?:<v>(.*?)<\/v>|<is><t[^>]*>(.*?)<\/t><\/is>)<\/c>/gs)]
-    .map((c) => [c[1]!, c[2] === undefined ? c[3]! : Number(c[2])])));
+    .map((c) => [c[1]!, c[2] === undefined ? c[3]!.replaceAll('&quot;', '"') : Number(c[2])])));
   return { xml, rows: rows.slice(1).map((r) => Object.fromEntries(Object.entries(rows[0]!).map(([col, title]) => [title, r[col]]))) };
 }
 
 it('הסכומים בקובץ זהים לאלה שבמסך', () => {
   const { rows: [row], xml } = read(dealsWorkbook([deal()], lists), 1);
   expect(row).toMatchObject({
-    'לקוח': 'נועה לוי', 'סוג תכשיט': 'טבעת', 'מחיר בשקלים': 10_000, 'עלות בשקלים': 6179, 'רווח בשקלים': 3821, 'רווח בדולרים': 1130.81,
-    'עלות האבנים': 1000, 'מטבע - עלות האבנים': 'דולר', 'עלות כוללת': undefined, 'שער יציג': 3.379, 'משקל זהב (גרם)': 4.2, 'תאריך': 46372, 'מזהה עסקה': 'x1',
+    'לקוח': 'נועה לוי', 'סוג תכשיט': 'טבעת', 'מחיר בשקלים (לפני מע"מ)': 10_000, 'עלות בשקלים (לפני מע"מ)': 6179, 'רווח בשקלים (לפני מע"מ)': 3821, 'רווח בדולרים (לפני מע"מ)': 1130.81,
+    'עלות האבנים': 1000, 'מטבע - עלות האבנים': 'דולר', 'עלות כוללת שהוזנה': undefined, 'שער יציג': 3.379, 'משקל זהב (גרם)': 4.2, 'תאריך': 46372, 'מזהה עסקה': 'x1',
   });
   expect(xml).toContain('rightToLeft="1"');
 });

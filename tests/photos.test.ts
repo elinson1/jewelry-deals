@@ -26,7 +26,7 @@ it('שלוש תמונות נשמרות לפי הסדר ומוחזרות כמו �
   expect(await photos()).toEqual([1, 2, 3].map(photoId));
   expect((await s.call('GET', '/deals')).body[0].photos).toEqual([1, 2, 3].map(photoId));
   const full = await s.raw(`/photos/${photoId(2)}`);
-  expect([full.headers.get('Content-Type'), full.headers.get('Cache-Control')]).toEqual(['image/jpeg', 'private, max-age=31536000, immutable']);
+  expect([full.headers.get('Content-Type'), full.headers.get('Cache-Control')]).toEqual(['image/jpeg', 'private, max-age=2592000, immutable']);
   expect(new Uint8Array(await full.arrayBuffer())).toEqual(jpeg(2));
   expect(new Uint8Array(await (await s.raw(`/photos/${photoId(2)}?size=small`)).arrayBuffer())).toEqual(jpeg(12));
 });
@@ -37,7 +37,8 @@ it('שליחה חוזרת של אותה תמונה לא יוצרת כפילות'
 });
 it('שמירת העסקה מחדש לא פוגעת בתמונות', async () => {
   await upload(photoId(1));
-  expect((await s.call('PUT', `/deals/${DEAL}`, sampleDeal({ notes: 'שונה' }))).body.photos).toEqual([photoId(1)]);
+  const { updatedAt } = (await s.call('GET', `/deals/${DEAL}`)).body;
+  expect((await s.call('PUT', `/deals/${DEAL}?base=${updatedAt}`, sampleDeal({ notes: 'שונה' }))).body.photos).toEqual([photoId(1)]);
 });
 it('מחיקת תמונה מוחקת גם את הקבצים', async () => {
   await upload(photoId(1));

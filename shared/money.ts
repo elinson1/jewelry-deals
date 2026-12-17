@@ -1,12 +1,13 @@
-import { COST_PARTS, type CostMode, type CostPart, type Currency, type Money } from './model.ts';
+import { COST_PARTS, INVISIBLE, type CostMode, type CostPart, type Currency, type Money } from './model.ts';
 
 const RATE_SCALE = 10_000;
 
-/** Parses typed text into a whole number of the smallest unit. Returns null when it is not a valid number. */
-export function parseDecimal(text: string, decimals: number): number | null {
-  let t = text.trim();
-  // A comma is accepted only as a thousands separator, so "3,5" is rejected and not read as 35.
-  if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) t = t.replaceAll(',', '');
+/** Parses typed text into a whole number of the smallest unit. Returns null when it is not a valid number.
+ *  A comma is accepted only with `thousands`, and only where a thousands separator can be: "3,5" and "0,305" are rejected,
+ *  because someone who types a comma for a decimal point would otherwise save a number 1,000 times too big. */
+export function parseDecimal(text: string, decimals: number, thousands = false): number | null {
+  let t = text.replace(INVISIBLE, '').trim();
+  if (thousands && /^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(t)) t = t.replaceAll(',', '');
   const m = /^(\d{0,12})(?:\.(\d*))?$/.exec(t);
   if (!m || (!m[1] && !m[2])) return null;
   const fraction = m[2] ?? '';

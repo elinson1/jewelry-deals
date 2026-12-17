@@ -7,7 +7,7 @@ export const sampleDeal = (change: Partial<DealInput> = {}): DealInput => ({
   dealDate: '2026-12-16', customerName: 'נועה לוי', notes: '', isPartOfLargerDeal: false,
   price: ils(1_000_000), costMode: 'breakdown', totalCost: null,
   goldCost: ils(200_000), stonesCost: { amount: 100_000, currency: 'USD' }, laborCost: ils(80_000), extraCost: null, extraCostDetails: '',
-  usdRate: 33_790, usdRateDate: '2026-12-16', usdRateSource: 'boi',
+  usdRate: 33_790, usdRateDate: change.dealDate ?? '2026-12-16', usdRateSource: 'boi',
   jewelryTypeId: 'type-ring', description: 'טבעת אירוסין', goldWeight: 420, goldKarat: 18, goldColor: 'yellow',
   hasCertificate: true, certificateNumber: 'A-1',
   stones: [

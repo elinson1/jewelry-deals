@@ -20,8 +20,13 @@ export function createApp(getRate = fetchRate) {
 
   app.use('*', async (c, next) => {
     // Until the login check is built (stage 14), only the local setup is allowed in.
-    if (c.env.LOCAL_DEV !== '1') return c.json({ error: 'אין הרשאת כניסה' }, 403);
+    // The address check stops a website from reaching this computer under its own name (DNS rebinding).
+    const isLocal = c.env.LOCAL_DEV === '1' && ['127.0.0.1', 'localhost'].includes(new URL(c.req.url).hostname);
+    // Browsers send this header, and other websites cannot change it. Keep this check in the cloud too.
+    const from = c.req.header('Sec-Fetch-Site');
+    if (!isLocal || (from && from !== 'same-origin' && from !== 'none')) return c.json({ error: 'אין הרשאת כניסה' }, 403);
     await next();
+    c.header('X-Content-Type-Options', 'nosniff');
     if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   });
 
@@ -83,8 +88,10 @@ export function createApp(getRate = fetchRate) {
     const deal = cleanDeal(input as DealInput);
     const listErrors = checkListValues(deal, await getLists(c.env.DB));
     if (Object.keys(listErrors).length) return c.json({ error: INVALID, fields: listErrors }, 422);
-    if ((await saveDeal(c.env.DB, id, deal, c.req.query('partOf'))) === 'deleted') return c.json({ error: 'העסקה נמחקה, ולכן אי אפשר לשמור אותה.' }, 409);
-    return c.json(await getDeal(c.env.DB, id));
+    const result = await saveDeal(c.env.DB, id, deal, c.req.query('base'), c.req.query('partOf'));
+    if (result === 'deleted') return c.json({ error: 'העסקה נמחקה, ולכן אי אפשר לשמור אותה. אפשר לשחזר אותה מההגדרות.' }, 409);
+    const stored = await getDeal(c.env.DB, id);
+    return result === 'changed' ? c.json({ error: 'העסקה כבר נשמרה עם פרטים אחרים', current: stored }, 409) : c.json(stored);
   });
 
   app.delete('/deals/:id', async (c) => ((await deleteDeal(c.env.DB, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)));
@@ -111,7 +118,7 @@ export function createApp(getRate = fetchRate) {
     if (!photo) return c.json({ error: 'התמונה לא נמצאה' }, 404);
     // A photo never changes after it is saved, so this device may keep it.
     return c.body(photo.body as unknown as ReadableStream, 200, {
-      'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
+      'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=2592000, immutable',
     });
   });
 

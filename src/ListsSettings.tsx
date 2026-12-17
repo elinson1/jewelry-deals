@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LIST_KINDS, LIST_NAMES, type ListKind, type Lists, type ListValue } from '../shared/model.ts';
+import { LIST_KINDS, LIST_NAMES, normalizeName, type ListKind, type Lists, type ListValue } from '../shared/model.ts';
 import { api } from './api.ts';
 import { NameDialog } from './ui.tsx';
 
@@ -44,6 +44,7 @@ export function ListsSettings({ lists, onLists }: { lists: Lists; onLists: (list
         <NameDialog title={editing.value ? 'תיקון שם' : 'הוספה לרשימה'} label={LIST_NAMES[editing.kind]} name={editing.value?.name}
           hint={editing.value && 'השם החדש יופיע גם בעסקאות קיימות.'} onCancel={() => setEditing(undefined)}
           onSave={async (name) => {
+            if (!editing.value && lists[editing.kind].some((v) => !v.isHidden && normalizeName(v.name) === normalizeName(name))) throw new Error('השם כבר קיים ברשימה');
             onLists(editing.value ? await api.changeListValue(editing.kind, editing.value.id, { name }) : (await api.addListValue(editing.kind, name)).lists);
             setEditing(undefined);
           }} />

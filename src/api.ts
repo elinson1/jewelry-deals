@@ -2,7 +2,7 @@ import type { ReadyPhoto } from './photos.ts';
 import type { Backup, Deal, DealInput, DeletedDeal, FieldErrors, ListKind, Lists } from '../shared/model.ts';
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly fields?: FieldErrors) {
+  constructor(message: string, readonly status: number, readonly fields?: FieldErrors, readonly current?: Deal) {
     super(message);
   }
 }
@@ -14,8 +14,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError('אין חיבור לשרת. צריך לבדוק את האינטרנט ולנסות שוב.', 0);
   }
-  const body = (await res.json().catch(() => null)) as { error?: string; fields?: FieldErrors } | null;
-  if (!res.ok || body === null) throw new ApiError(body?.error ?? 'השרת לא ענה כצפוי. אפשר לנסות שוב.', res.status, body?.fields);
+  const body = (await res.json().catch(() => null)) as { error?: string; fields?: FieldErrors; current?: Deal } | null;
+  if (!res.ok || body === null) throw new ApiError(body?.error ?? 'השרת לא ענה כצפוי. אפשר לנסות שוב.', res.status, body?.fields, body?.current);
   return body as T;
 }
 
@@ -29,8 +29,9 @@ export const api = {
     call<Lists>(`/lists/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', headers: JSON_TYPE, body: JSON.stringify(change) }),
   deals: () => call<Deal[]>('/deals'),
   deal: (id: string) => call<Deal>(`/deals/${encodeURIComponent(id)}`),
-  saveDeal: (id: string, input: DealInput, partOf?: string) =>
-    call<Deal>(`/deals/${id}${partOf ? `?partOf=${partOf}` : ''}`, { method: 'PUT', headers: JSON_TYPE, body: JSON.stringify(input) }),
+  /** `base` is the updatedAt of the version being edited. When the server has another version it answers 409, with `current` in the error. */
+  saveDeal: (id: string, input: DealInput, link: { base?: string; partOf?: string }) =>
+    call<Deal>(`/deals/${id}?${new URLSearchParams(Object.entries(link).filter(([, v]) => v))}`, { method: 'PUT', headers: JSON_TYPE, body: JSON.stringify(input) }),
   deleteDeal: (id: string) => call<{ ok: true }>(`/deals/${id}`, { method: 'DELETE' }),
   addPhoto: (dealId: string, id: string, { file, thumb }: ReadyPhoto) => {
     const body = new FormData();

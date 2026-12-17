@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { TRASH_DAYS, type DeletedDeal, type Lists } from '../shared/model.ts';
 import { todayInIsrael } from '../shared/validate.ts';
-import { api } from './api.ts';
+import { api, ApiError } from './api.ts';
 import { formatDate, nameOf } from './format.ts';
 
 const daysLeft = (d: DeletedDeal) => Math.max(1, Math.ceil(TRASH_DAYS - (Date.now() - Date.parse(d.deletedAt)) / 86_400_000));
@@ -22,7 +22,9 @@ export function TrashSettings({ lists }: { lists: Lists }) {
       await api.restoreDeal(d.id);
       setRestored(`העסקה "${name}" חזרה לרשימה.`);
     } catch (e) {
-      setError(`העסקה לא שוחזרה. ${(e as Error).message}`);
+      setError(e instanceof ApiError && e.status === 0
+        ? 'לא התקבלה תשובה מהשרת. אם העסקה כבר לא מופיעה כאן, היא חזרה לרשימה.'
+        : `העסקה לא שוחזרה. ${(e as Error).message}`);
     }
     await load();
     setBusy('');

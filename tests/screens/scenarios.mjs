@@ -428,6 +428,191 @@ export const scenarios = {
     assert.ok(counts.photos > 0);
     assert.notEqual(restore().status, 0, 'a system with deals is never overwritten');
   },
+  async 'הגנה: כפתור החזרה של הטלפון שואל לפני שמאבדים שינויים'({ page, base }) {
+    const id = await put(base, { customerName: 'חזרה', dealDate: '2024-07-01' });
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(base);
+    await page.waitForSelector('a.row');
+    await page.$$eval('a.row', (x) => x.find((e) => e.innerText.includes('חזרה')).click());
+    await press(page, 'עריכה');
+    await fill(page, 'price', '12345');
+    const goBack = () => page.evaluate(() => { history.back(); });
+    await goBack();
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('לצאת בלי לשמור?'));
+    assert.match(page.url(), /\/edit$/);
+    await press(page, 'המשך עריכה', 'dialog');
+    assert.equal(await value(page, 'price'), '12345');
+    await goBack();
+    await press(page, 'יציאה בלי שמירה', 'dialog');
+    await page.waitForSelector('.figures');
+    assert.match(page.url(), new RegExp(`${id}$`));
+    await press(page, 'עריכה');
+    await fill(page, 'price', '20000');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('.note.done')?.innerText.includes('השינויים נשמרו') && document.querySelector('.figures').innerText.includes('20,000'));
+    await goBack(); // one press is enough to reach the list
+    await until(page, () => location.pathname === '/');
+  },
+  async 'הגנה: שני מכשירים באותה עסקה לא דורסים זה את זה'({ page, base }) {
+    const id = await put(base, { customerName: 'שני מכשירים', dealDate: '2024-07-02' });
+    const read = async () => (await fetch(`${base}/api/deals/${id}`)).json();
+    await page.setViewport(DESKTOP);
+    await mockRate(page);
+    await page.goto(`${base}/deals/${id}/edit`);
+    await page.waitForSelector('#customerName');
+    // meanwhile on the phone: another price and a photo
+    const change = await fetch(`${base}/api/deals/${id}?base=${(await read()).updatedAt}`, { method: 'PUT', body: JSON.stringify(sampleDeal({ customerName: 'שני מכשירים', dealDate: '2024-07-02', price: { amount: 1_200_000, currency: 'ILS' } })) });
+    assert.equal(change.status, 200);
+    const body = new FormData();
+    const photo = randomUUID();
+    body.set('id', photo);
+    for (const part of ['file', 'thumb']) body.set(part, new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1])]));
+    assert.equal((await fetch(`${base}/api/deals/${id}/photos`, { method: 'POST', body })).status, 200);
+
+    await fill(page, 'notes', 'מהמחשב');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('העסקה השתנתה במקום אחר'));
+    assert.equal((await read()).price.amount, 1_200_000);
+    await press(page, 'שמירת הגרסה שלי', 'dialog');
+    await page.waitForSelector('.figures');
+    const after = await read();
+    assert.deepEqual([after.notes, after.price.amount, after.photos], ['מהמחשב', 1_000_000, [photo]], 'a photo from the other device is never removed');
+  },
+  async 'הגנה: טיוטה של עסקה שכבר נשמרה לא דורסת אותה'({ page, base }) {
+    await open(page, base);
+    await fillExample(page, 'תשובה שאבדה');
+    page.loseAnswer = true;
+    await press(page, 'שמירה');
+    await until(page, () => document.body.innerText.includes('העסקה לא נשמרה'));
+    page.loseAnswer = false;
+    await press(page, 'חזרה לרשימה');
+    await press(page, 'עסקה חדשה', '.top');
+    await fill(page, 'customerName', 'לקוח אחר לגמרי');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('העסקה כבר נשמרה קודם'));
+    assert.match(await text(page, 'dialog'), /טבעת, תשובה שאבדה, .* 10,000 ₪/);
+    await press(page, 'שמירה כעסקה חדשה', 'dialog');
+    await saved(page, base);
+    const all = (await (await fetch(`${base}/api/deals`)).json()).map((d) => d.customerName);
+    assert.ok(all.includes('תשובה שאבדה') && all.includes('לקוח אחר לגמרי'));
+  },
+  async 'הגנה: בזמן שמירה הטופס נעול ואי אפשר לצאת'({ page, base, shot }) {
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(base);
+    await press(page, 'עסקה חדשה', '.fab');
+    await page.waitForSelector('#customerName');
+    await fillExample(page, 'רשת איטית');
+    await addPhotos(page, 2);
+    page.slow = /^POST .*photos$/;
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('.save .btn').textContent === 'מעלה תמונה 1 מתוך 2');
+    await shot('saving-phone', { fullPage: false });
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('.wrap').inert, document.querySelector('.top .btn').disabled]), [true, true]);
+    await page.evaluate(() => { history.back(); });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.match(page.url(), /\/deals\/new$/);
+    const deal = await saved(page, base);
+    assert.deepEqual([deal.customerName, deal.photos.length], ['רשת איטית', 2]);
+  },
+  async 'הגנה: חלון מחיקה נפתח על ביטול, והפוקוס חוזר'({ page, base }) {
+    const id = await put(base, { customerName: 'מקלדת', dealDate: '2024-07-03' });
+    await page.setViewport(DESKTOP);
+    await mockRate(page);
+    await page.goto(`${base}/deals/${id}`);
+    await page.waitForSelector('.btn.danger');
+    assert.equal(await page.title(), 'טבעת, מקלדת | ניהול עסקאות');
+    await page.focus('.btn.danger');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('dialog');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'ביטול');
+    await page.keyboard.press('Enter');
+    await until(page, () => !document.querySelector('dialog'));
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'מחיקת העסקה');
+    assert.equal((await fetch(`${base}/api/deals/${id}`)).status, 200);
+  },
+  async 'הגנה: מספרים חלקיים לא מוצגים כרווח, ופסיק במשקל נדחה'({ page, base }) {
+    await open(page, base);
+    const bar = () => text(page, '.save .in');
+    await fill(page, 'price', '10000');
+    assert.match(await bar(), /עלות - רווח -/);
+    await fill(page, 'goldCost', '2000 ₪');
+    assert.match(await bar(), /עלות 2,000 ₪ רווח 8,000 ₪/);
+    await fill(page, 'laborCost', '3,5');
+    assert.match(await bar(), /עלות - רווח -/);
+    await fill(page, 'laborCost', '');
+    await fill(page, 'goldWeight', '0,420');
+    await press(page, '+ הוספת אבן');
+    await fill(page, 'stones-0-weightEach', '0,305');
+    await press(page, 'שמירה');
+    await page.waitForSelector('#goldWeight-err');
+    assert.ok(await page.$('#stones-0-weightEach-err'));
+    assert.match(await bar(), /יש \d+ שדות שצריך לתקן/);
+    await press(page, 'הסרה');
+    for (const [id, v] of [['customerName', 'א'], ['goldWeight', '0.42']]) await fill(page, id, v);
+    for (const [id, v] of [['jewelryTypeId', 'טבעת'], ['goldKarat', '18'], ['goldColor', 'לבן']]) await pick(page, id, v);
+    assert.doesNotMatch(await bar(), /לתקן/);
+  },
+  async 'הגנה: שער שהוקלד לא נמחק בתקלה, ושינוי תאריך שואל'({ page, base }) {
+    let up = true;
+    await open(page, base, DESKTOP, () => (up ? { rate: 33_790, date: '2026-12-10' } : null));
+    await fill(page, 'usdRate', '3.5');
+    await setDate(page, '2026-12-10');
+    await until(page, () => document.body.innerText.includes('התאריך השתנה, והשער הוקלד ידנית.'));
+    up = false;
+    await press(page, 'החלפה בשער של בנק ישראל');
+    await until(page, () => document.body.innerText.includes('השער שהוקלד נשאר.') && document.querySelector('#usdRate').value === '3.5');
+    up = true;
+    await press(page, 'ניסיון נוסף');
+    await until(page, () => document.querySelector('#usdRate').value === '3.379');
+    await fill(page, 'usdRate', '33.79');
+    await until(page, () => document.body.innerText.includes('השער נראה חריג'));
+  },
+  async 'הגנה: עסקה חדשה לא מוסתרת על ידי חיפוש ישן, ומחיר בדולרים מוצג כפי שהוזן'({ page, base, shot }) {
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(base);
+    await fill(page, 'f-customer', 'דניאל');
+    await press(page, 'עסקה חדשה', '.fab');
+    await fillExample(page, 'בדולרים');
+    await fill(page, 'price', '$3,000');
+    await page.select('#price ~ select', 'USD');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('.note.done')?.innerText.includes('העסקה נשמרה.'));
+    assert.match(await text(page, 'main'), /כפי שהוזן: המחיר ששולם \$3,000/);
+    await shot('saved-phone', { fullPage: false });
+    await press(page, 'חזרה לרשימה');
+    await until(page, () => [...document.querySelectorAll('a.row')].some((r) => r.innerText.includes('בדולרים')));
+  },
+  async 'עיצוב: סכומים ותאריכים לא נשברים, ושם ארוך לא מרחיב את הדף'({ page, base, shot }) {
+    const usd = (amount) => ({ amount, currency: 'USD' });
+    await put(base, { customerName: 'alexandra.rosenzweig-goldenberg@example.com', dealDate: '2026-12-17', price: usd(1234567), stonesCost: usd(1634567) });
+    await mockRate(page);
+    await page.setViewport(PHONE);
+    await page.goto(base);
+    await page.waitForSelector('a.row');
+    for (const currency of ['דולרים', 'שקלים']) {
+      await page.click(`[aria-label="${currency}"]`);
+      for (const width of [320, 360, 375, 390, 768, 820, 1024, 1240]) {
+        await page.setViewport({ width, height: 800 });
+        await noSidewaysScroll(page);
+        const broken = await page.$$eval('.row bdi, .row .d', (x) => x.filter((e) => e.offsetParent && e.getClientRects().length && e.getBoundingClientRect().height > 30).map((e) => e.textContent));
+        assert.deepEqual(broken, [], `${width}px ${currency}`);
+        const overlap = await page.$$eval('a.row', (rows) => rows.filter((r) => { const m = [...r.querySelectorAll('.m bdi')].map((e) => e.getBoundingClientRect()); return m.some((b, i) => i && b.right > m[i - 1].left + 0.5); }).length);
+        assert.equal(overlap, 0, `amounts overlap at ${width}px ${currency}`);
+        if ((width === 360 || width === 768) && currency === 'דולרים') await shot(`list-${width}`, { fullPage: false });
+      }
+    }
+    await page.setViewport(PHONE); // the browser reloads the page when switching to a phone
+    await until(page, () => [...document.querySelectorAll('a.row')].some((e) => e.innerText.includes('alexandra')) && innerWidth === 390);
+    await page.$$eval('a.row', (x) => x.find((e) => e.innerText.includes('alexandra')).click());
+    await page.waitForSelector('.figures');
+    await noSidewaysScroll(page);
+    await press(page, 'מחיקת העסקה');
+    await noSidewaysScroll(page);
+    await shot('long-name-phone', { fullPage: false });
+  },
   async 'ניהול: רשימה וכרטיס בטלפון'({ page, base, shot }) {
     await page.setViewport(PHONE);
     await mockRate(page);

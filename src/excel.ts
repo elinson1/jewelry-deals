@@ -28,9 +28,9 @@ const amount = (title: string, of: (d: Deal) => Money | null): Column<Deal>[] =>
 const summary = (currency: Currency): Column<Deal>[] => {
   const name = currency === 'ILS' ? 'בשקלים' : 'בדולרים';
   return [
-    { title: `מחיר ${name}`, width: 15, style: 'money', value: (d) => totals(d, currency).price / 100 },
-    { title: `עלות ${name}`, width: 15, style: 'money', value: (d) => totals(d, currency).cost / 100 },
-    { title: `רווח ${name}`, width: 15, style: 'money', value: (d) => totals(d, currency).profit / 100 },
+    { title: `מחיר ${name} (לפני מע"מ)`, width: 25, style: 'money', value: (d) => totals(d, currency).price / 100 },
+    { title: `עלות ${name} (לפני מע"מ)`, width: 25, style: 'money', value: (d) => totals(d, currency).cost / 100 },
+    { title: `רווח ${name} (לפני מע"מ)`, width: 25, style: 'money', value: (d) => totals(d, currency).profit / 100 },
   ];
 };
 
@@ -42,7 +42,7 @@ const dealColumns = (lists: Lists): Column<Deal>[] => [
   ...summary('USD'),
   ...amount('מחיר ששולם', (d) => d.price),
   { title: 'אופן הזנת העלות', width: 16, value: (d) => (d.costMode === 'total' ? 'סכום כולל' : 'פירוט') },
-  ...amount('עלות כוללת', (d) => d.totalCost),
+  ...amount('עלות כוללת שהוזנה', (d) => d.totalCost),
   ...amount('עלות הזהב', (d) => d.goldCost),
   ...amount('עלות האבנים', (d) => d.stonesCost),
   ...amount('עלות העבודה', (d) => d.laborCost),

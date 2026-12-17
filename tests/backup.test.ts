@@ -76,6 +76,22 @@ it('שחזור גיבוי למערכת ריקה מחזיר את כל הנתונ�
     await empty.stop();
   }
 });
+it('גיבוי פגום נדחה, ושום דבר לא נכתב', async () => {
+  await s.call('PUT', `/deals/${ID}`, sampleDeal());
+  await addPhoto(ID, PHOTO, 1);
+  const { parts } = await buildBackup((await s.call('GET', '/backup')).body, undefined, get(s));
+  const good = await join(parts);
+  const empty = await startServer();
+  try {
+    const flip = (at: number) => good.map((b, i) => (i === at ? b ^ 1 : b));
+    const photoAt = good.findIndex((_, i) => good[i] === 0xff && good[i + 1] === 0xd8 && good[i + 2] === 0xff);
+    for (const zip of [flip(200), flip(photoAt + 3), good.slice(0, -300), good.slice(0, 500)]) await expect(restoreBackup(zip, empty.env)).rejects.toThrow();
+    expect((await empty.call('GET', '/deals')).body).toEqual([]);
+    expect((await restoreBackup(good, empty.env)).deals).toBe(1);
+  } finally {
+    await empty.stop();
+  }
+});
 it('תקלה בתמונה עוצרת את הגיבוי, ותמונה שלא קיימת נספרת', async () => {
   await s.call('PUT', `/deals/${ID}`, sampleDeal());
   await addPhoto(ID, PHOTO, 1);

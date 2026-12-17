@@ -9,6 +9,11 @@ export async function mockRate(page, reply = () => ({ rate: 33_790, date: '2026-
   await page.setRequestInterception(true);
   page.on('request', async (r) => {
     const url = new URL(r.url());
+    if (page.slow && page.slow.test(`${r.method()} ${url.pathname}`)) await new Promise((done) => setTimeout(done, 1200));
+    if (page.loseAnswer && r.method() === 'PUT') { // the server gets the request, the browser never gets the answer
+      await fetch(r.url(), { method: 'PUT', body: r.postData() });
+      return r.abort();
+    }
     if (page.failPhotos && r.method() !== 'GET' && url.pathname.includes('/photos')) return r.abort();
     if (page.lastBackup !== undefined && r.method() === 'GET' && url.pathname === '/api/backup/last') return r.respond({ contentType: 'application/json', body: JSON.stringify({ at: page.lastBackup }) });
     if (url.pathname !== '/api/rate') return r.continue();

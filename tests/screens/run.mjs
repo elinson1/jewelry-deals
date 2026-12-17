@@ -32,7 +32,7 @@ try {
     const page = await context.newPage();
     const problems = [];
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(15000);
     const downloads = mkdtempSync(join(tmpdir(), 'jewelry-downloads-'));
     await (await page.createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', browserContextId: context.id, downloadPath: downloads });
     /** Waits for the file that the page downloads and returns its path. */

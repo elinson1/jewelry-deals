@@ -19,5 +19,5 @@ export async function startServer() {
   };
   /** For requests and answers that are not JSON, such as photos. */
   const raw = async (path: string, init: RequestInit = {}) => app.request(`/api${path}`, init, env);
-  return { call, raw, db: proxy.env.DB, env, stop: () => proxy.dispose() };
+  return { call, raw, app, db: proxy.env.DB, env, stop: () => proxy.dispose() };
 }

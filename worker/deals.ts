@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { TRASH_DAYS } from '../shared/model.ts';
+import { cleanDeal } from '../shared/validate.ts';
 import type { Currency, Deal, DealInput, DeletedDeal, Money, StoneInput } from '../shared/model.ts';
 import type { Env } from './index.ts';
 
@@ -67,11 +68,19 @@ export async function getDeal(db: D1Database, id: string): Promise<Deal | null> 
 }
 
 /** Saves the deal and its stones together: everything or nothing. Sending the same deal twice changes nothing.
+ *  `base` is the updatedAt of the version the user was editing, and is missing for a new deal. When the stored deal is another version,
+ *  nothing is saved and 'changed' is returned, so work done on another device or in another tab is never overwritten silently.
  *  `partOf` is the first item of the same sale, which is marked together with this one. */
-export async function saveDeal(db: D1Database, id: string, input: DealInput, partOf?: string): Promise<'saved' | 'deleted'> {
-  const existing = await db.prepare('SELECT deleted_at FROM deals WHERE id = ?').bind(id).first<Row>();
-  if (existing?.deleted_at) return 'deleted';
-  const now = new Date().toISOString();
+export async function saveDeal(db: D1Database, id: string, input: DealInput, base?: string, partOf?: string): Promise<'saved' | 'deleted' | 'changed'> {
+  const existing = await db.prepare('SELECT deleted_at, updated_at FROM deals WHERE id = ?').bind(id).first<Row>();
+  if (existing?.deleted_at || (!existing && base)) return 'deleted';
+  if (existing && existing.updated_at !== base) {
+    const stored = await getDeal(db, id);
+    // The same content again is a retry after the answer was lost on the way.
+    return stored && JSON.stringify(cleanDeal(stored)) === JSON.stringify(input) ? 'saved' : 'changed';
+  }
+  // Always later than the stored version, also when the clock has not moved.
+  const now = new Date(Math.max(Date.now(), existing ? Date.parse(existing.updated_at as string) + 1 : 0)).toISOString();
   const columns = toColumns(input);
   const row = { id, ...columns, created_at: now, updated_at: now };
   const updates = [...Object.keys(columns), 'updated_at'].map((c) => `${c} = excluded.${c}`).join(', ');
@@ -80,9 +89,10 @@ export async function saveDeal(db: D1Database, id: string, input: DealInput, par
       .bind(...Object.values(row)),
     ...(partOf ? [db.prepare('UPDATE deals SET is_part_of_larger_deal = 1 WHERE id = ?').bind(partOf)] : []),
     db.prepare('DELETE FROM stones WHERE deal_id = ?').bind(id),
-    ...input.stones.map((s, position) =>
-      db.prepare('INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight_each, origin, shape_id, color, clarity, cut) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(crypto.randomUUID(), id, position, s.stoneTypeId, s.quantity, s.weightEach, s.origin, s.shapeId, s.color, s.clarity, s.cut)),
+    // One statement for all the stones: the free plan of D1 limits how many statements a request may run.
+    db.prepare(`INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight_each, origin, shape_id, color, clarity, cut)
+      SELECT value->>'id', ?1, key, value->>'stoneTypeId', value->>'quantity', value->>'weightEach', value->>'origin', value->>'shapeId', value->>'color', value->>'clarity', value->>'cut'
+      FROM json_each(?2)`).bind(id, JSON.stringify(input.stones.map((s) => ({ ...s, id: crypto.randomUUID() })))),
   ]);
   return 'saved';
 }

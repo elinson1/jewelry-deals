@@ -6,7 +6,7 @@ import { todayInIsrael } from '../shared/validate.ts';
 import { download } from './download.ts';
 import { formatDate, nameOf, summary } from './format.ts';
 import { photoUrl } from './photos.ts';
-import { Link } from './router.tsx';
+import { Link, PageTitle } from './router.tsx';
 import { Amount, CurrencySwitch, Message, useCurrency } from './ui.tsx';
 
 interface DealListProps {
@@ -37,7 +37,7 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
   return (
     <main className="app">
       <header className="top">
-        <h1>עסקאות</h1>
+        <PageTitle>עסקאות</PageTitle>
         <Link className="btn" href="/settings">הגדרות</Link>
         <Link className="btn main new" href="/deals/new">עסקה חדשה</Link>
       </header>

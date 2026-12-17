@@ -24,9 +24,34 @@ it('שליחה חוזרת לא יוצרת כפילות', async () => {
 it('עדכון מחליף את הפרטים והאבנים ושומר את מועד היצירה', async () => {
   const first = (await s.call('PUT', `/deals/${ID}`, sampleDeal())).body;
   const change = sampleDeal({ customerName: 'דניאל כהן', costMode: 'total', totalCost: { amount: 5, currency: 'ILS' }, stones: sampleDeal().stones.slice(1) });
-  const { body } = await s.call('PUT', `/deals/${ID}`, change);
+  const { body } = await s.call('PUT', `/deals/${ID}?base=${first.updatedAt}`, change);
   expect(body).toMatchObject({ customerName: 'דניאל כהן', goldCost: null, totalCost: { amount: 5, currency: 'ILS' }, createdAt: first.createdAt });
   expect(body.stones).toEqual(sampleDeal().stones.slice(1));
+});
+it('עריכה מגרסה ישנה לא דורסת שינוי ממכשיר אחר', async () => {
+  const first = (await s.call('PUT', `/deals/${ID}`, sampleDeal())).body;
+  const other = (await s.call('PUT', `/deals/${ID}?base=${first.updatedAt}`, sampleDeal({ notes: 'מהטלפון' }))).body;
+  const r = await s.call('PUT', `/deals/${ID}?base=${first.updatedAt}`, sampleDeal({ notes: 'מהמחשב' }));
+  expect([r.status, r.body.current]).toEqual([409, other]);
+  expect((await s.call('GET', `/deals/${ID}`)).body.notes).toBe('מהטלפון');
+  expect((await s.call('PUT', `/deals/${ID}?base=${first.updatedAt}`, sampleDeal({ notes: 'מהטלפון' }))).status).toBe(200); // a retry of the same content
+  expect((await s.call('PUT', `/deals/${ID}?base=${other.updatedAt}`, sampleDeal({ notes: 'מהמחשב' }))).body.notes).toBe('מהמחשב');
+});
+it('עסקה חדשה עם מזהה שכבר קיים לא דורסת אותו', async () => {
+  await s.call('PUT', `/deals/${ID}`, sampleDeal());
+  expect((await s.call('PUT', `/deals/${ID}`, sampleDeal({ customerName: 'לקוח אחר' }))).status).toBe(409);
+  expect((await s.call('GET', `/deals/${ID}`)).body.customerName).toBe('נועה לוי');
+});
+it('50 שורות אבנים נשמרות לפי הסדר', async () => {
+  const stones = Array.from({ length: 50 }, (_, i) => ({ ...sampleDeal().stones[0]!, weightEach: i + 1 }));
+  expect((await s.call('PUT', `/deals/${ID}`, sampleDeal({ stones }))).body.stones).toEqual(stones);
+});
+it('אתר אחר לא יכול לקרוא או לשנות', async () => {
+  for (const init of [{ headers: { 'Sec-Fetch-Site': 'cross-site' } }, { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-site' }, body: '{"name":"x"}' }]) {
+    expect((await s.raw('/lists/shape', init)).status).toBe(403);
+  }
+  expect((await s.raw('/deals', { headers: { 'Sec-Fetch-Site': 'same-origin' } })).status).toBe(200);
+  expect((await s.app.request('http://evil.example/api/deals', {}, s.env)).status).toBe(403);
 });
 it('עסקה לא תקינה לא נשמרת, ומוחזר השדה הבעייתי', async () => {
   const r = await s.call('PUT', `/deals/${ID}`, sampleDeal({ customerName: '' }));
@@ -39,9 +64,10 @@ it('עסקה לא תקינה לא נשמרת, ומוחזר השדה הבעיית
 });
 it('הכול או כלום: תקלה באבן מבטלת את כל השמירה', async () => {
   await s.call('PUT', `/deals/${ID}`, sampleDeal());
+  const { updatedAt } = (await s.call('GET', `/deals/${ID}`)).body;
   await s.db.prepare("CREATE TRIGGER fail_stone BEFORE INSERT ON stones WHEN NEW.position = 1 BEGIN SELECT RAISE(ABORT, 'test'); END").run();
   try {
-    expect((await s.call('PUT', `/deals/${ID}`, sampleDeal({ customerName: 'אחר' }))).status).toBe(500);
+    expect((await s.call('PUT', `/deals/${ID}?base=${updatedAt}`, sampleDeal({ customerName: 'אחר' }))).status).toBe(500);
   } finally {
     await s.db.prepare('DROP TRIGGER fail_stone').run();
   }

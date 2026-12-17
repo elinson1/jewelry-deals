@@ -15,6 +15,10 @@ it('ערך חדש נוסף בסוף, ואותו שם ברווחים או באו�
   expect((await s.call('POST', '/lists/jewelry_type', { name: 'TENNIS BRACELET' })).body.id).toBe(first.body.id);
   expect((await types()).filter((v) => /tennis/i.test(v.name))).toHaveLength(1);
 });
+it('גרש מכל מקלדת וסימנים סמויים נחשבים אותו שם', async () => {
+  const { id } = (await s.call('POST', '/lists/jewelry_type', { name: "צ'ארם" })).body;
+  for (const name of ['צ׳ארם', 'צ’ארם', '\u200fצ\'ארם\u200e']) expect((await s.call('POST', '/lists/jewelry_type', { name })).body.id).toBe(id);
+});
 it('אותו שם מותר ברשימות שונות', async () => {
   const r = await s.call('POST', '/lists/stone_type', { name: 'טיפה' });
   expect(r.body.id).not.toBe('shape-pear');
@@ -32,7 +36,8 @@ it('אי אפשר לתת שם שכבר קיים, גם אם הוא מוסתר', a
 it('ערך מוסתר נשאר תקין בעסקאות, והוספה שלו מחזירה אותו', async () => {
   await s.call('PATCH', '/lists/jewelry_type/type-bracelet', { isHidden: true });
   expect((await types()).find((v) => v.id === 'type-bracelet')!.isHidden).toBe(true);
-  expect((await s.call('PUT', `/deals/${DEAL}`, sampleDeal({ jewelryTypeId: 'type-bracelet' }))).status).toBe(200);
+  const deal = DEAL.replace('a1', 'a2');
+  expect((await s.call('PUT', `/deals/${deal}`, sampleDeal({ jewelryTypeId: 'type-bracelet' }))).status).toBe(200);
   expect((await s.call('POST', '/lists/jewelry_type', { name: 'צמיד' })).body.id).toBe('type-bracelet');
   expect((await types()).find((v) => v.id === 'type-bracelet')!.isHidden).toBe(false);
 });

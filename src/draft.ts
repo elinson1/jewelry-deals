@@ -31,15 +31,16 @@ export function storeDraft(draft: Draft): boolean {
     return false;
   }
 }
-export function clearDraft() {
-  prepared = undefined;
+/** Removes the draft of this deal only, so saving in one tab never erases what is being typed in another. */
+export function clearDraft(id: string) {
+  if (storedDraft()?.id !== id) return;
   try { localStorage.removeItem(KEY); } catch { /* nothing is stored */ }
 }
 
 /** The next new deal opens with the customer, date and rate of this one. */
 export function prepareAnother(deal: Deal) {
   const { dealDate, customerName, usdRate, usdRateDate, usdRateSource } = formFromDeal(deal);
-  clearDraft();
+  clearDraft(storedDraft()?.id ?? '');
   prepared = { id: crypto.randomUUID(), partOf: deal.id, form: { ...newForm(), dealDate, customerName, usdRate, usdRateDate, usdRateSource, isPartOfLargerDeal: true } };
 }
 export function takeDraft(): Draft | undefined {
