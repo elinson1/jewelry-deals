@@ -1,5 +1,5 @@
 import type { ReadyPhoto } from './photos.ts';
-import type { Deal, DealInput, FieldErrors, ListKind, Lists } from '../shared/model.ts';
+import type { Backup, Deal, DealInput, DeletedDeal, FieldErrors, ListKind, Lists } from '../shared/model.ts';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly fields?: FieldErrors) {
@@ -40,5 +40,10 @@ export const api = {
     return call<{ ok: true }>(`/deals/${dealId}/photos`, { method: 'POST', body, signal: AbortSignal.timeout(90_000) }); // slow mobile networks
   },
   deletePhoto: (id: string) => call<{ ok: true }>(`/photos/${id}`, { method: 'DELETE' }),
+  trash: () => call<DeletedDeal[]>('/trash'),
+  restoreDeal: (id: string) => call<{ ok: true }>(`/deals/${id}/restore`, { method: 'POST' }),
+  backup: () => call<Backup>('/backup'),
+  lastBackup: () => call<{ at: string | null }>('/backup/last'),
+  markBackup: () => call<{ at: string }>('/backup/last', { method: 'POST' }),
   rate: (date: string) => call<{ rate: number; date: string }>(`/rate?date=${date}`),
 };

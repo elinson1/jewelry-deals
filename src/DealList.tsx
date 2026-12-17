@@ -1,6 +1,6 @@
 import { filterDeals, isFiltered, NO_FILTER, type Filter } from '../shared/filter.ts';
 import { useState } from 'react';
-import type { Deal, Lists } from '../shared/model.ts';
+import { backupDue, type Deal, type Lists } from '../shared/model.ts';
 import { totals } from '../shared/money.ts';
 import { todayInIsrael } from '../shared/validate.ts';
 import { download } from './download.ts';
@@ -10,12 +10,13 @@ import { Link } from './router.tsx';
 import { Amount, CurrencySwitch, Message, useCurrency } from './ui.tsx';
 
 interface DealListProps {
+  lastBackup: string | null | undefined;
   deals: Deal[];
   lists: Lists;
   filter: Filter;
   onFilter: (filter: Filter) => void;
 }
-export function DealList({ deals: all, lists, filter, onFilter }: DealListProps) {
+export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: DealListProps) {
   const [exportError, setExportError] = useState('');
   async function exportExcel() {
     setExportError('');
@@ -27,6 +28,7 @@ export function DealList({ deals: all, lists, filter, onFilter }: DealListProps)
       setExportError('קובץ האקסל לא נוצר. אפשר לרענן את הדף ולנסות שוב.');
     }
   }
+  const due = lastBackup === undefined ? null : backupDue(lastBackup, all);
   const filtered = isFiltered(filter);
   const deals = filterDeals(all, lists, filter);
   const change = (part: Partial<Filter>) => onFilter({ ...filter, ...part });
@@ -42,6 +44,12 @@ export function DealList({ deals: all, lists, filter, onFilter }: DealListProps)
       <div className="wrap">
         {all.length === 0 ? <Message>עוד לא הוזנו עסקאות. אפשר להתחיל בלחיצה על "עסקה חדשה".</Message> : (
           <>
+            {due !== null && (
+              <p className="note draft">
+                {lastBackup ? `עברו ${due} ימים מהגיבוי האחרון.` : 'עוד לא נעשה גיבוי של העסקאות.'}{' '}
+                <Link className="link small" href="/settings">מעבר לגיבוי</Link>
+              </p>
+            )}
             <search className="filter">
               <div>
                 <label htmlFor="f-customer">שם הלקוח</label>

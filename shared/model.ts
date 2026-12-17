@@ -89,5 +89,26 @@ export interface Deal extends DealInput {
   updatedAt: string;
 }
 
+export const TRASH_DAYS = 30;
+export interface DeletedDeal extends Deal {
+  deletedAt: string;
+}
+
+/** The content of data.json in a backup file: the tables exactly as they are stored. */
+export interface Backup {
+  format: 1;
+  createdAt: string;
+  tables: Record<'list_values' | 'deals' | 'stones' | 'photos', Record<string, string | number | null>[]>;
+}
+export const BACKUP_DAYS = 30;
+
+/** Days since the last backup, or since the first deal when there was none. Null when no reminder is needed. */
+export function backupDue(lastBackupAt: string | null, deals: Deal[], now = Date.now()): number | null {
+  if (!deals.length) return null;
+  const since = lastBackupAt ?? deals.reduce((min, d) => (d.createdAt < min ? d.createdAt : min), deals[0]!.createdAt);
+  const days = Math.floor((now - Date.parse(since)) / 86_400_000);
+  return days >= BACKUP_DAYS ? days : null;
+}
+
 /** What the server returns when fields are invalid: field path -> message. */
 export type FieldErrors = Record<string, string>;

@@ -10,6 +10,7 @@ export async function mockRate(page, reply = () => ({ rate: 33_790, date: '2026-
   page.on('request', async (r) => {
     const url = new URL(r.url());
     if (page.failPhotos && r.method() !== 'GET' && url.pathname.includes('/photos')) return r.abort();
+    if (page.lastBackup !== undefined && r.method() === 'GET' && url.pathname === '/api/backup/last') return r.respond({ contentType: 'application/json', body: JSON.stringify({ at: page.lastBackup }) });
     if (url.pathname !== '/api/rate') return r.continue();
     const body = await reply(url.searchParams.get('date'));
     return r.respond(body ? { contentType: 'application/json', body: JSON.stringify(body) } : { status: 502, contentType: 'application/json', body: '{"error":"x"}' });

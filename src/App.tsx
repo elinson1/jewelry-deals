@@ -15,6 +15,7 @@ export function App() {
   const [deals, setDeals] = useState<Deal[]>();
   const [error, setError] = useState('');
   const [filter, setFilter] = useState(NO_FILTER); // kept here so it survives opening a deal and coming back
+  const [lastBackup, setLastBackup] = useState<string | null>(); // undefined: not known, so no reminder
   const [formNumber, setFormNumber] = useState(0);
   const load = useCallback(async () => {
     try {
@@ -22,6 +23,7 @@ export function App() {
       setLists(l);
       setDeals(d);
       setError('');
+      void api.lastBackup().then((r) => setLastBackup(r.at), () => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -35,9 +37,9 @@ export function App() {
 
   if (!lists || !deals) return error ? <Message action="ניסיון נוסף" onAction={() => void load()}>{error}</Message> : <Message>טוען...</Message>;
   if (path === '/') {
-    return <>{error && <p className="note" role="alert" style={{ margin: 0, borderRadius: 0 }}>הרשימה לא עודכנה. {error}</p>}<DealList deals={deals} lists={lists} filter={filter} onFilter={setFilter} /></>;
+    return <>{error && <p className="note" role="alert" style={{ margin: 0, borderRadius: 0 }}>הרשימה לא עודכנה. {error}</p>}<DealList lastBackup={lastBackup} deals={deals} lists={lists} filter={filter} onFilter={setFilter} /></>;
   }
-  if (path === '/settings') return <Settings lists={lists} onLists={setLists} />;
+  if (path === '/settings') return <Settings lastBackup={lastBackup} onBackup={setLastBackup} lists={lists} onLists={setLists} />;
   if (section === 'deals' && id === 'new' && !action) return <DealForm key={formNumber} onRestart={() => { setFormNumber((n) => n + 1); scrollTo(0, 0); }} lists={lists} onLists={setLists} onSaved={saved} onCancel={() => go('/')} />;
   if (section === 'deals' && id && (!action || action === 'edit')) {
     return (

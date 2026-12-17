@@ -8,5 +8,6 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "jewelry-deals", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
-  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "jewelry-photos" }]
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "jewelry-photos" }],
+  "triggers": { "crons": ["0 1 * * *"] }
 }

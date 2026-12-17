@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { sampleDeal } from '../sample.ts';
@@ -378,6 +381,52 @@ export const scenarios = {
     assert.equal(xml.match(/<row /g).length, 2);
     assert.ok(xml.includes('לאקסל') && xml.includes('<v>3821</v>'));
     copyFileSync(file, fileURLToPath(new URL('../../test-results/export.xlsx', import.meta.url)));
+  },
+  async 'פח מחזור: עסקה שנמחקה חוזרת לרשימה'({ page, base, shot }) {
+    const id = await put(base, { customerName: 'לשחזור', dealDate: '2024-06-01' });
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(`${base}/deals/${id}`);
+    await press(page, 'מחיקת העסקה');
+    await press(page, 'מחיקה', 'dialog');
+    await press(page, 'הגדרות');
+    const button = '[aria-label="שחזור: טבעת, לשחזור"]';
+    await page.waitForSelector(button);
+    await noSidewaysScroll(page);
+    await shot('trash-phone', { fullPage: false });
+    await page.click(button);
+    await until(page, () => document.body.innerText.includes('העסקה "טבעת, לשחזור" חזרה לרשימה.'));
+    await press(page, 'חזרה לרשימה');
+    await until(page, () => [...document.querySelectorAll('a.row')].some((r) => r.innerText.includes('לשחזור')));
+  },
+  async 'גיבוי: תזכורת, הורדה ושחזור למערכת ריקה'({ page, base, downloaded, shot }) {
+    await page.setViewport(DESKTOP);
+    await mockRate(page);
+    page.lastBackup = '2026-01-01T10:00:00Z';
+    await page.goto(base);
+    await until(page, () => /עברו \d+ ימים מהגיבוי האחרון/.test(document.body.innerText));
+    await shot('reminder-desktop', { fullPage: false });
+    await press(page, 'מעבר לגיבוי');
+    page.lastBackup = undefined;
+    await press(page, 'הורדת גיבוי מלא');
+    const file = await downloaded();
+    await until(page, () => /הגיבוי האחרון: \d\d\.\d\d\.\d{4}/.test(document.body.innerText) && document.body.innerText.includes('קובץ הגיבוי ירד'));
+    await shot('settings-desktop');
+    await press(page, 'חזרה לרשימה');
+    await page.waitForSelector('a.row');
+    assert.ok(!(await text(page, 'main')).includes('מהגיבוי האחרון'));
+
+    const folder = mkdtempSync(join(process.env.DATA_DIR ?? tmpdir(), 'restore-')); // removed with the rest of the test data
+    const restore = () => spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/restore.ts', import.meta.url)), file, folder], { encoding: 'utf8' });
+    const first = restore();
+    assert.equal(first.status, 0, first.stderr);
+    const counts = JSON.parse(first.stdout.match(/Restored: (.*)/)[1]);
+    const deals = await (await fetch(`${base}/api/deals`)).json();
+    const trash = await (await fetch(`${base}/api/trash`)).json();
+    const sum = (key) => [...deals, ...trash].reduce((n, d) => n + d[key].length, 0);
+    assert.deepEqual(counts, { deals: deals.length + trash.length, stones: sum('stones'), photos: sum('photos'), missingPhotos: 0 });
+    assert.ok(counts.photos > 0);
+    assert.notEqual(restore().status, 0, 'a system with deals is never overwritten');
   },
   async 'ניהול: רשימה וכרטיס בטלפון'({ page, base, shot }) {
     await page.setViewport(PHONE);

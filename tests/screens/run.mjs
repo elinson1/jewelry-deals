@@ -9,6 +9,7 @@ import { scenarios } from './scenarios.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const data = mkdtempSync(join(tmpdir(), 'jewelry-test-'));
+process.env.DATA_DIR = data;
 const shots = join(root, 'test-results');
 mkdirSync(shots, { recursive: true });
 const base = 'http://127.0.0.1:5190';

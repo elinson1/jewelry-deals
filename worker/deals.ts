@@ -1,5 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { Currency, Deal, DealInput, Money, StoneInput } from '../shared/model.ts';
+import { TRASH_DAYS } from '../shared/model.ts';
+import type { Currency, Deal, DealInput, DeletedDeal, Money, StoneInput } from '../shared/model.ts';
+import type { Env } from './index.ts';
 
 export type Row = Record<string, string | number | null>;
 
@@ -22,6 +24,7 @@ const toDeal = (row: Row, stones: Row[] = [], photos: Row[] = []) => ({
   goldWeight: row.gold_weight, goldKarat: row.gold_karat, goldColor: row.gold_color,
   hasCertificate: row.has_certificate === 1, certificateNumber: row.certificate_number,
   stones: stones.map(toStone), photos: photos.map((p) => p.id), createdAt: row.created_at, updatedAt: row.updated_at,
+  ...(row.deleted_at && { deletedAt: row.deleted_at }),
 }) as Deal;
 
 const toColumns = (d: DealInput): Row => {
@@ -38,11 +41,16 @@ const toColumns = (d: DealInput): Row => {
   };
 };
 
-export async function listDeals(db: D1Database): Promise<Deal[]> {
+export const listDeals = (db: D1Database): Promise<Deal[]> => readDeals(db, 'deleted_at IS NULL', 'deal_date DESC, created_at DESC');
+
+const trashLimit = () => new Date(Date.now() - TRASH_DAYS * 86_400_000).toISOString();
+export const listTrash = async (db: D1Database) => (await readDeals(db, 'deleted_at >= ?', 'deleted_at DESC', trashLimit())) as DeletedDeal[];
+
+async function readDeals(db: D1Database, where: string, order: string, ...values: string[]): Promise<Deal[]> {
   const [deals, stones, photos] = await db.batch<Row>([
-    db.prepare('SELECT * FROM deals WHERE deleted_at IS NULL ORDER BY deal_date DESC, created_at DESC'),
-    db.prepare('SELECT s.* FROM stones s JOIN deals d ON d.id = s.deal_id WHERE d.deleted_at IS NULL ORDER BY s.deal_id, s.position'),
-    db.prepare('SELECT p.id, p.deal_id FROM photos p JOIN deals d ON d.id = p.deal_id WHERE d.deleted_at IS NULL ORDER BY p.deal_id, p.position'),
+    db.prepare(`SELECT * FROM deals WHERE ${where} ORDER BY ${order}`).bind(...values),
+    db.prepare(`SELECT * FROM stones WHERE deal_id IN (SELECT id FROM deals WHERE ${where}) ORDER BY deal_id, position`).bind(...values),
+    db.prepare(`SELECT id, deal_id FROM photos WHERE deal_id IN (SELECT id FROM deals WHERE ${where}) ORDER BY deal_id, position`).bind(...values),
   ]);
   const [stonesOf, photosOf] = [stones, photos].map((r) => Map.groupBy(r!.results, (x) => x.deal_id!));
   return deals!.results.map((row) => toDeal(row, stonesOf!.get(row.id!), photosOf!.get(row.id!)));
@@ -79,8 +87,25 @@ export async function saveDeal(db: D1Database, id: string, input: DealInput, par
   return 'saved';
 }
 
-/** Marks the deal as deleted. The data itself stays, for the recycle bin built in stage 12. */
+/** Moves the deal to the recycle bin. Its data and photos stay until purgeTrash removes them. */
 export async function deleteDeal(db: D1Database, id: string): Promise<boolean> {
   const r = await db.prepare('UPDATE deals SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').bind(new Date().toISOString(), id).run();
   return r.meta.changes > 0;
+}
+
+export async function restoreDeal(db: D1Database, id: string): Promise<boolean> {
+  const r = await db.prepare('UPDATE deals SET deleted_at = NULL WHERE id = ? AND deleted_at >= ?').bind(id, trashLimit()).run();
+  return r.meta.changes > 0;
+}
+
+/** Permanently removes deals that were deleted over 30 days ago. Runs once a day in the cloud. */
+export async function purgeTrash({ DB, PHOTOS }: Env): Promise<number> {
+  const { results } = await DB.prepare('SELECT id FROM deals WHERE deleted_at < ? LIMIT 20').bind(trashLimit()).all<Row>();
+  for (const { id } of results) {
+    const photos = await DB.prepare('SELECT file_key, thumb_key FROM photos WHERE deal_id = ?').bind(id!).all<Row>();
+    // Files first: if this fails, the deal is still here and the next run tries again.
+    if (photos.results.length) await PHOTOS.delete(photos.results.flatMap((p) => [p.file_key as string, p.thumb_key as string]));
+    await DB.prepare('DELETE FROM deals WHERE id = ?').bind(id!).run(); // its stones and photo rows go with it
+  }
+  return results.length;
 }

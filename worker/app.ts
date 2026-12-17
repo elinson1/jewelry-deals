@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { cleanName, LIST_KINDS, MAX_LIST_NAME, MAX_PHOTOS, type DealInput, type ListKind } from '../shared/model.ts';
 import { cleanDeal, isRealDate, todayInIsrael, validateDeal } from '../shared/validate.ts';
-import { deleteDeal, getDeal, listDeals, saveDeal } from './deals.ts';
+import { lastBackup, markBackup, readBackup } from './backup.ts';
+import { deleteDeal, getDeal, listDeals, listTrash, restoreDeal, saveDeal } from './deals.ts';
 import type { Env } from './index.ts';
 import { addListValue, changeListValue, checkListValues, getLists } from './lists.ts';
 import { addPhoto, deletePhoto, readPhoto } from './photos.ts';
@@ -117,6 +118,17 @@ export function createApp(getRate = fetchRate) {
   app.delete('/photos/:id', async (c) => {
     await deletePhoto(c.env, c.req.param('id'));
     return c.json({ ok: true });
+  });
+
+  app.get('/trash', async (c) => c.json(await listTrash(c.env.DB)));
+  app.post('/deals/:id/restore', async (c) => ((await restoreDeal(c.env.DB, c.req.param('id')))
+    ? c.json({ ok: true }) : c.json({ error: 'העסקה כבר לא נמצאת בפח המחזור' }, 404)));
+
+  app.get('/backup', async (c) => c.json(await readBackup(c.env.DB)));
+  app.get('/backup/last', async (c) => c.json({ at: await lastBackup(c.env.DB) }));
+  app.post('/backup/last', async (c) => { // sent after the file was created in the browser
+    await markBackup(c.env.DB);
+    return c.json({ at: await lastBackup(c.env.DB) });
   });
 
   app.notFound((c) => c.json({ error: 'הכתובת לא נמצאה' }, 404));

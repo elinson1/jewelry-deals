@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, type CostPart, type Deal, type Lists } from '../shared/model.ts';
+import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, TRASH_DAYS, type CostPart, type Deal, type Lists } from '../shared/model.ts';
 import { toDecimalText, totals, warnings } from '../shared/money.ts';
 import { api, ApiError } from './api.ts';
 import { prepareAnother, storedDraft } from './draft.ts';
@@ -127,6 +127,7 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
       {asking && (
         <Confirm title="למחוק את העסקה?" confirm={busy ? 'מוחק...' : 'מחיקה'} cancel="ביטול" busy={busy} onConfirm={() => void remove()} onCancel={() => { setAsking(false); setError(''); }}>
           <p>{type}, {deal.customerName}, {formatDate(deal.dealDate)}</p>
+          <p className="hint">אפשר לשחזר אותה מההגדרות במשך {TRASH_DAYS} יום.</p>
           {error && <p className="err" role="alert">{error}</p>}
         </Confirm>
       )}
