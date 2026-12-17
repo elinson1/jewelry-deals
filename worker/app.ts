@@ -1,14 +1,15 @@
 import { Hono } from 'hono';
 import type { DealInput } from '../shared/model.ts';
-import { cleanDeal, validateDeal } from '../shared/validate.ts';
+import { cleanDeal, isRealDate, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { checkListValues, deleteDeal, getDeal, getLists, listDeals, saveDeal } from './deals.ts';
 import type { Env } from './index.ts';
+import { fetchRate } from './rate.ts';
 
 const NOT_FOUND = { error: 'העסקה לא נמצאה. ייתכן שהיא נמחקה.' };
 const INVALID = 'יש שדות שצריך לתקן';
 const MAX_BODY = 200_000;
 
-export function createApp() {
+export function createApp(getRate = fetchRate) {
   const app = new Hono<{ Bindings: Env }>().basePath('/api');
 
   app.use('*', async (c, next) => {
@@ -20,6 +21,13 @@ export function createApp() {
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.get('/lists', async (c) => c.json(await getLists(c.env.DB)));
+  app.get('/rate', async (c) => {
+    const date = c.req.query('date');
+    if (!isRealDate(date) || date > todayInIsrael()) return c.json({ error: 'התאריך אינו תקין' }, 400);
+    const rate = await getRate(date);
+    return rate ? c.json(rate) : c.json({ error: 'לא הצלחנו לקבל שער מבנק ישראל. אפשר להקליד אותו ידנית.' }, 502);
+  });
+
   app.get('/deals', async (c) => c.json(await listDeals(c.env.DB)));
 
   app.get('/deals/:id', async (c) => {
