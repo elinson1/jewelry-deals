@@ -1,6 +1,7 @@
 import type { Deal, Lists } from '../shared/model.ts';
 import { totals } from '../shared/money.ts';
 import { formatDate, nameOf, summary } from './format.ts';
+import { photoUrl } from './photos.ts';
 import { Link } from './router.tsx';
 import { Amount, CurrencySwitch, Message, useCurrency } from './ui.tsx';
 
@@ -28,7 +29,7 @@ export function DealList({ deals, lists }: { deals: Deal[]; lists: Lists }) {
                 const loss = t.profit < 0;
                 return (
                   <Link className="row" key={d.id} href={`/deals/${d.id}`}>
-                    <div className="pic"><div className="ph none" style={{ color: 'var(--soft)', background: 'var(--photo)' }}>ללא תמונה</div></div>
+                    <div className="pic">{d.photos[0] ? <img className="ph" src={photoUrl(d.photos[0], true)} alt="" loading="lazy" /> : <div className="ph none">חסרה תמונה</div>}</div>
                     <div className="c1"><div className="type">{nameOf(lists, 'jewelry_type', d.jewelryTypeId)}</div><div className="sub">{summary(d, lists)}</div></div>
                     <div className="c2">{d.customerName}</div>
                     <div className="d num">{formatDate(d.dealDate)}</div>

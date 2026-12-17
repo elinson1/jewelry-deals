@@ -72,8 +72,12 @@ export interface DealInput extends Record<CostPart, Money | null> {
   stones: StoneInput[];
 }
 
+export const MAX_PHOTOS = 10;
+
 export interface Deal extends DealInput {
   id: string;
+  /** Photo ids. The first one is the main photo. */
+  photos: string[];
   createdAt: string;
   updatedAt: string;
 }

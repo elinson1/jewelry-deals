@@ -1,13 +1,17 @@
 import { Hono } from 'hono';
-import type { DealInput } from '../shared/model.ts';
+import { MAX_PHOTOS, type DealInput } from '../shared/model.ts';
 import { cleanDeal, isRealDate, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { checkListValues, deleteDeal, getDeal, getLists, listDeals, saveDeal } from './deals.ts';
 import type { Env } from './index.ts';
+import { addPhoto, deletePhoto, readPhoto } from './photos.ts';
 import { fetchRate } from './rate.ts';
 
 const NOT_FOUND = { error: 'העסקה לא נמצאה. ייתכן שהיא נמחקה.' };
 const INVALID = 'יש שדות שצריך לתקן';
 const MAX_BODY = 200_000;
+const MAX_PHOTO = 6_000_000;
+const isId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
+const isJpeg = (b: ArrayBuffer) => { const [x, y, z] = new Uint8Array(b, 0, Math.min(3, b.byteLength)); return x === 0xff && y === 0xd8 && z === 0xff; };
 
 export function createApp(getRate = fetchRate) {
   const app = new Hono<{ Bindings: Env }>().basePath('/api');
@@ -16,7 +20,7 @@ export function createApp(getRate = fetchRate) {
     // Until the login check is built (stage 14), only the local setup is allowed in.
     if (c.env.LOCAL_DEV !== '1') return c.json({ error: 'אין הרשאת כניסה' }, 403);
     await next();
-    c.header('Cache-Control', 'no-store');
+    if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   });
 
   app.get('/health', (c) => c.json({ ok: true }));
@@ -37,7 +41,7 @@ export function createApp(getRate = fetchRate) {
 
   app.put('/deals/:id', async (c) => {
     const id = c.req.param('id');
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return c.json({ error: 'מזהה העסקה אינו תקין' }, 400);
+    if (!isId(id)) return c.json({ error: 'מזהה העסקה אינו תקין' }, 400);
     const body = await c.req.text();
     if (body.length > MAX_BODY) return c.json({ error: 'העסקה גדולה מדי לשמירה' }, 413);
     let input: unknown;
@@ -56,6 +60,37 @@ export function createApp(getRate = fetchRate) {
   });
 
   app.delete('/deals/:id', async (c) => ((await deleteDeal(c.env.DB, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)));
+
+  app.post('/deals/:id/photos', async (c) => {
+    const tooBig = { error: 'התמונה גדולה מדי' };
+    if (Number(c.req.header('Content-Length') ?? 0) > MAX_PHOTO) return c.json(tooBig, 413);
+    const form = await c.req.formData().catch(() => null);
+    const id = form?.get('id');
+    const [file, thumb] = await Promise.all(['file', 'thumb'].map(async (k) => {
+      const v = form?.get(k) as unknown;
+      return v instanceof Blob ? v.arrayBuffer() : null;
+    }));
+    if (!isId(id) || !file || !thumb || !isJpeg(file) || !isJpeg(thumb)) return c.json({ error: 'קובץ התמונה אינו תקין' }, 400);
+    if (file.byteLength + thumb.byteLength > MAX_PHOTO) return c.json(tooBig, 413);
+    const result = await addPhoto(c.env, c.req.param('id'), id, file, thumb);
+    if (result === 'no-deal') return c.json(NOT_FOUND, 404);
+    if (result === 'full') return c.json({ error: `אפשר לשמור עד ${MAX_PHOTOS} תמונות לתכשיט` }, 409);
+    return c.json({ ok: true });
+  });
+
+  app.get('/photos/:id', async (c) => {
+    const photo = await readPhoto(c.env, c.req.param('id'), c.req.query('size') === 'small');
+    if (!photo) return c.json({ error: 'התמונה לא נמצאה' }, 404);
+    // A photo never changes after it is saved, so this device may keep it.
+    return c.body(photo.body as unknown as ReadableStream, 200, {
+      'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
+    });
+  });
+
+  app.delete('/photos/:id', async (c) => {
+    await deletePhoto(c.env, c.req.param('id'));
+    return c.json({ ok: true });
+  });
 
   app.notFound((c) => c.json({ error: 'הכתובת לא נמצאה' }, 404));
   app.onError((err, c) => {

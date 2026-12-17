@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Currency, Deal, DealInput, FieldErrors, ListKind, Lists, Money, StoneInput } from '../shared/model.ts';
 
-type Row = Record<string, string | number | null>;
+export type Row = Record<string, string | number | null>;
 
 const money = (row: Row, name: string): Money | null =>
   row[`${name}_amount`] === null ? null : { amount: row[`${name}_amount`] as number, currency: row[`${name}_currency`] as Currency };
@@ -11,7 +11,7 @@ const toStone = (row: Row) => ({
   shapeId: row.shape_id, color: row.color, clarity: row.clarity, cut: row.cut,
 }) as StoneInput;
 
-const toDeal = (row: Row, stones: StoneInput[]) => ({
+const toDeal = (row: Row, stones: Row[] = [], photos: Row[] = []) => ({
   id: row.id, dealDate: row.deal_date, customerName: row.customer_name, notes: row.notes,
   isPartOfLargerDeal: row.is_part_of_larger_deal === 1,
   price: money(row, 'price'), costMode: row.cost_mode, totalCost: money(row, 'total_cost'),
@@ -21,7 +21,7 @@ const toDeal = (row: Row, stones: StoneInput[]) => ({
   jewelryTypeId: row.jewelry_type_id, description: row.description,
   goldWeight: row.gold_weight, goldKarat: row.gold_karat, goldColor: row.gold_color,
   hasCertificate: row.has_certificate === 1, certificateNumber: row.certificate_number,
-  stones, createdAt: row.created_at, updatedAt: row.updated_at,
+  stones: stones.map(toStone), photos: photos.map((p) => p.id), createdAt: row.created_at, updatedAt: row.updated_at,
 }) as Deal;
 
 const toColumns = (d: DealInput): Row => {
@@ -39,21 +39,23 @@ const toColumns = (d: DealInput): Row => {
 };
 
 export async function listDeals(db: D1Database): Promise<Deal[]> {
-  const [deals, stones] = await db.batch<Row>([
+  const [deals, stones, photos] = await db.batch<Row>([
     db.prepare('SELECT * FROM deals WHERE deleted_at IS NULL ORDER BY deal_date DESC, created_at DESC'),
     db.prepare('SELECT s.* FROM stones s JOIN deals d ON d.id = s.deal_id WHERE d.deleted_at IS NULL ORDER BY s.deal_id, s.position'),
+    db.prepare('SELECT p.id, p.deal_id FROM photos p JOIN deals d ON d.id = p.deal_id WHERE d.deleted_at IS NULL ORDER BY p.deal_id, p.position'),
   ]);
-  const byDeal = Map.groupBy(stones!.results, (s) => s.deal_id);
-  return deals!.results.map((row) => toDeal(row, (byDeal.get(row.id!) ?? []).map(toStone)));
+  const [stonesOf, photosOf] = [stones, photos].map((r) => Map.groupBy(r!.results, (x) => x.deal_id!));
+  return deals!.results.map((row) => toDeal(row, stonesOf!.get(row.id!), photosOf!.get(row.id!)));
 }
 
 export async function getDeal(db: D1Database, id: string): Promise<Deal | null> {
-  const [deal, stones] = await db.batch<Row>([
+  const [deal, stones, photos] = await db.batch<Row>([
     db.prepare('SELECT * FROM deals WHERE id = ? AND deleted_at IS NULL').bind(id),
     db.prepare('SELECT * FROM stones WHERE deal_id = ? ORDER BY position').bind(id),
+    db.prepare('SELECT id FROM photos WHERE deal_id = ? ORDER BY position').bind(id),
   ]);
   const row = deal!.results[0];
-  return row ? toDeal(row, stones!.results.map(toStone)) : null;
+  return row ? toDeal(row, stones!.results, photos!.results) : null;
 }
 
 /** Saves the deal and its stones together: everything or nothing. Sending the same deal twice changes nothing. */

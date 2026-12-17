@@ -3,6 +3,7 @@ import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, type CostPart, type Deal, type Li
 import { toDecimalText, totals } from '../shared/money.ts';
 import { api, ApiError } from './api.ts';
 import { formatDate, nameOf } from './format.ts';
+import { Gallery } from './Gallery.tsx';
 import { go, Link } from './router.tsx';
 import { Amount, Confirm, CurrencySwitch, useCurrency } from './ui.tsx';
 
@@ -58,6 +59,7 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
 
         <section className="sec">
           <h2>תכשיט</h2>
+          {deal.photos.length > 0 ? <Gallery photos={deal.photos} name={`${type}, ${deal.customerName}`} /> : <p className="sub" style={{ marginBottom: 14 }}>חסרה תמונה. אפשר להוסיף בעריכה.</p>}
           <dl className="facts">
             <Fact name="סוג">{type}</Fact>
             <Fact name="זהב">{GOLD_COLORS[deal.goldColor]}, {deal.goldKarat} קראט</Fact>

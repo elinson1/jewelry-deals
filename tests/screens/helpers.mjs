@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 
 export const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 export const DESKTOP = { width: 1240, height: 860 };
@@ -8,6 +9,7 @@ export async function mockRate(page, reply = () => ({ rate: 33_790, date: '2026-
   await page.setRequestInterception(true);
   page.on('request', async (r) => {
     const url = new URL(r.url());
+    if (page.failPhotos && r.method() !== 'GET' && url.pathname.includes('/photos')) return r.abort();
     if (url.pathname !== '/api/rate') return r.continue();
     const body = await reply(url.searchParams.get('date'));
     return r.respond(body ? { contentType: 'application/json', body: JSON.stringify(body) } : { status: 502, contentType: 'application/json', body: '{"error":"x"}' });
@@ -41,6 +43,12 @@ export async function setDate(page, date) {
 export async function noSidewaysScroll(page) {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(scroll <= width, `the page is wider than the screen: ${scroll} > ${width}`);
+}
+const pictures = ['רשימה-מחשב', 'טופס-מחשב-1', 'טופס-טלפון-1'].map((n) => fileURLToPath(new URL(`../../docs/design-sketch/${n}.png`, import.meta.url)));
+export async function addPhotos(page, count) {
+  const before = (await page.$$('.photos li')).length;
+  await (await page.$('#photo-files')).uploadFile(...pictures.slice(0, count));
+  await page.waitForFunction((n) => document.querySelectorAll('.photos li').length === n && !document.body.innerText.includes('מכין תמונות'), {}, before + count);
 }
 /** Fills the example deal from chapter 4 of the spec. */
 export async function fillExample(page, customer = 'נועה לוי') {

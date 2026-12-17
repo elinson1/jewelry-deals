@@ -8,6 +8,7 @@ import { isRealDate, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { api, ApiError } from './api.ts';
 import { formatDate } from './format.ts';
 import { formFromDeal, liveTotals, newForm, newStone, toInput, totalCarats, type FormState, type MoneyText, type StoneForm } from './formState.ts';
+import { PhotoPicker, type FormPhoto } from './PhotoPicker.tsx';
 import { Confirm } from './ui.tsx';
 
 type Option = readonly [value: string, label: string];
@@ -46,6 +47,10 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
   const [rateState, setRateState] = useState<'idle' | 'loading' | 'failed'>('idle');
   // Created once, so sending again after a network failure updates the same deal and does not add another.
   const [id] = useState(() => deal?.id ?? crypto.randomUUID());
+  const [photos, setPhotos] = useState<FormPhoto[]>(() => (deal?.photos ?? []).map((id) => ({ id })));
+  const [preparing, setPreparing] = useState(false);
+  /** Set once the deal itself is saved but some of its photos are not. */
+  const [photosLeft, setPhotosLeft] = useState(false);
   const rateRequest = useRef(0);
   const focusError = useRef(false);
 
@@ -116,6 +121,17 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
     const count = Object.keys(found).length;
     setSaveError(count === 1 ? 'יש שדה אחד שצריך לתקן' : `יש ${count} שדות שצריך לתקן`);
   }
+  /** Returns how many photos could not be saved or removed. What succeeded is not sent again. */
+  async function savePhotos(saved: Deal) {
+    let failed = 0;
+    for (const old of saved.photos.filter((x) => !photos.some((p) => p.id === x))) {
+      await api.deletePhoto(old).catch(() => { failed++; });
+    }
+    for (const p of photos.filter((x) => x.ready && !saved.photos.includes(x.id))) {
+      await api.addPhoto(saved.id, p.id, p.ready!).catch(() => { failed++; });
+    }
+    return failed;
+  }
   async function save() {
     const input = toInput(form);
     const found = validateDeal(input);
@@ -124,7 +140,12 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
     setErrors({});
     setSaving(true);
     try {
-      onSaved(await api.saveDeal(id, input));
+      const saved = await api.saveDeal(id, input);
+      const failed = await savePhotos(saved);
+      if (!failed) return onSaved(photos.length || saved.photos.length ? await api.deal(id).catch(() => saved) : saved);
+      setSaving(false);
+      setPhotosLeft(true);
+      setSaveError(failed === 1 ? 'העסקה נשמרה, אבל תמונה אחת לא עודכנה.' : `העסקה נשמרה, אבל ${failed} תמונות לא עודכנו.`);
     } catch (e) {
       setSaving(false);
       if (e instanceof ApiError && e.fields) showErrors(e.fields);
@@ -207,13 +228,14 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
         </section>
 
         <section className="sec">
-          <h2>תכשיט</h2>
+          <h2>תכשיט ותמונות</h2>
           <div className="g">
             {select('jewelryTypeId', 'סוג התכשיט', form.jewelryTypeId, options('jewelry_type', form.jewelryTypeId), (v) => set({ jewelryTypeId: v }), true)}
             {numeric('goldWeight', 'משקל הזהב (גרם)', form.goldWeight, (v) => set({ goldWeight: v }))}
             {select('goldKarat', 'קראט הזהב', form.goldKarat, same(GOLD_KARATS), (v) => set({ goldKarat: v }), true)}
             {select('goldColor', 'צבע הזהב', form.goldColor, entries(GOLD_COLORS), (v) => set({ goldColor: v }), true)}
             {longText('description', 'תיאור')}
+            <PhotoPicker photos={photos} onBusy={setPreparing} onChange={(change) => { setPhotos(change); setDirty(true); }} />
             <label className="chk s4" style={{ alignSelf: form.hasCertificate ? 'center' : 'end' }}>
               <input type="checkbox" checked={form.hasCertificate} onChange={(e) => set({ hasCertificate: e.target.checked })} />
               ניתנה תעודה לתכשיט
@@ -298,12 +320,12 @@ export function DealForm({ deal, lists, onSaved, onCancel }: { deal?: Deal; list
           {saveError && <p className="err" role="alert">{saveError}</p>}
           <div className="t"><span>עלות</span><bdi dir="ltr">{live ? formatMoney(live.cost, 'ILS') : '-'}</bdi></div>
           <div className="t"><span>{live && live.profit < 0 ? 'הפסד' : 'רווח'}</span><bdi dir="ltr" className={live && live.profit < 0 ? 'loss' : 'profit'}>{live ? formatMoney(live.profit, 'ILS') : '-'}</bdi></div>
-          <button className="btn main" disabled={saving} onClick={() => void save()}>{saving ? 'שומר...' : 'שמירה'}</button>
+          <button className="btn main" disabled={saving || preparing} onClick={() => void save()}>{saving ? 'שומר...' : photosLeft ? 'ניסיון נוסף' : 'שמירה'}</button>
         </div>
       </div>
       {leaving && (
-        <Confirm title="לצאת בלי לשמור?" confirm="יציאה בלי שמירה" cancel="המשך עריכה" onConfirm={onCancel} onCancel={() => setLeaving(false)}>
-          הפרטים שהוזנו בטופס לא יישמרו.
+        <Confirm title={photosLeft ? 'לצאת בלי התמונות?' : 'לצאת בלי לשמור?'} confirm="יציאה בלי שמירה" cancel="המשך עריכה" onConfirm={onCancel} onCancel={() => setLeaving(false)}>
+          {photosLeft ? 'העסקה שמורה. השינויים בתמונות שלא עודכנו, ופרטים ששונו מאז, לא יישמרו.' : 'הפרטים שהוזנו בטופס לא יישמרו.'}
         </Confirm>
       )}
     </main>

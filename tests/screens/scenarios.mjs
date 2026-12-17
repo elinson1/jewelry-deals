@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { DESKTOP, fill, fillExample, fillStone, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
+import { addPhotos, DESKTOP, fill, fillExample, fillStone, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
 
 const open = async (page, base, size = DESKTOP, reply) => {
   await page.setViewport(size);
@@ -105,6 +106,62 @@ export const scenarios = {
     await press(page, 'שמירה');
     await saved(page, base);
     assert.equal((await (await fetch(`${base}/api/deals`)).json()).length, before + 1);
+  },
+
+  async 'תמונות: שלוש תמונות נשמרות, מוקטנות ומוצגות'({ page, base, shot }) {
+    await open(page, base, PHONE);
+    await fillExample(page, 'תמונות');
+    await addPhotos(page, 3);
+    await noSidewaysScroll(page);
+    await shot('form-photos-phone');
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    assert.equal(deal.photos.length, 3);
+    await until(page, () => [...document.querySelectorAll('.gallery img')].filter((i) => i.naturalWidth > 0).length === 3);
+    const sizes = await page.evaluate((ids) => Promise.all(ids.flatMap((id) => ['', '?size=small'].map(async (s) => {
+      const b = await createImageBitmap(await (await fetch(`/api/photos/${id}${s}`)).blob());
+      return Math.max(b.width, b.height);
+    }))), deal.photos);
+    assert.ok(sizes.every((v, i) => v <= (i % 2 ? 400 : 2000)), `sizes: ${sizes}`);
+    await page.click('.gallery button');
+    await until(page, () => document.querySelector('dialog.large img')?.naturalWidth > 0);
+    await press(page, 'הבאה', 'dialog');
+    assert.match(await text(page, 'dialog .num'), /2 \/ 3/);
+    await noSidewaysScroll(page);
+    await shot('photo-large-phone', { fullPage: false });
+    await press(page, 'סגירה', 'dialog');
+    await shot('deal-photos-phone');
+    await press(page, 'חזרה לרשימה');
+    await until(page, () => [...document.querySelectorAll('a.row')].find((r) => r.innerText.includes('תמונות'))?.querySelector('img')?.naturalWidth > 0);
+  },
+  async 'תמונות: תקלה בהעלאה לא מוחקת את העסקה, וניסיון נוסף משלים'({ page, base }) {
+    await open(page, base);
+    await fillExample(page, 'תקלת תמונות');
+    await addPhotos(page, 2);
+    page.failPhotos = true;
+    await press(page, 'שמירה');
+    await until(page, () => document.body.innerText.includes('העסקה נשמרה, אבל 2 תמונות לא עודכנו.'));
+    const stored = async () => (await (await fetch(`${base}/api/deals`)).json()).filter((d) => d.customerName === 'תקלת תמונות');
+    assert.deepEqual((await stored()).map((d) => d.photos.length), [0]);
+    page.failPhotos = false;
+    await press(page, 'ניסיון נוסף');
+    await saved(page, base);
+    assert.deepEqual((await stored()).map((d) => d.photos.length), [2]);
+
+    const [first, second] = (await stored())[0].photos;
+    await press(page, 'עריכה');
+    await page.waitForSelector('.photos li');
+    await page.click('[aria-label="הסרת תמונה 1"]');
+    assert.deepEqual((await stored())[0].photos, [first, second], 'nothing is removed before saving');
+    await press(page, 'שמירה');
+    await saved(page, base);
+    assert.deepEqual((await stored())[0].photos, [second]);
+  },
+  async 'תמונות: קובץ שלא נפתח מקבל הודעה ברורה'({ page, base }) {
+    await open(page, base);
+    await (await page.$('#photo-files')).uploadFile(fileURLToPath(new URL('../../package.json', import.meta.url)));
+    await until(page, () => document.body.innerText.includes('לא הצלחנו לפתוח: package.json'));
+    assert.equal(await page.$('.photos'), null);
   },
 
   async 'ניהול: מהוספה ועד מחיקה, במחשב'({ page, base, shot }) {

@@ -35,7 +35,7 @@ select { appearance: none; padding-inline-end: 34px; background: #fff url("data:
 textarea { min-height: 78px; resize: vertical; display: block; }
 input.n { direction: ltr; text-align: right; font-variant-numeric: tabular-nums; }
 [aria-invalid=true] { border: 2px solid var(--red); }
-label { display: block; font-weight: 500; font-size: 15px; margin-bottom: 5px; }
+label, .label { display: block; font-weight: 500; font-size: 15px; margin-bottom: 5px; }
 .req { color: var(--accent); font-weight: 700; }
 .hint { font-size: 14px; color: var(--soft); margin-top: 4px; }
 .err { font-size: 14px; color: var(--red); font-weight: 500; margin-top: 4px; }
@@ -98,6 +98,19 @@ a.row:focus-visible { outline-offset: -4px; }
 .stones-table th, .stones-table td { text-align: start; padding: 9px 0 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .stones-table th { font-size: 14px; font-weight: 500; color: var(--soft); }
 .stones-table tr:last-child td { border: 0; }
+
+.photos { list-style: none; margin: 4px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.photos li { position: relative; width: 112px; text-align: center; }
+.photos img { width: 112px; height: 112px; object-fit: cover; border-radius: 6px; background: var(--photo); display: block; }
+.photos .tag { position: absolute; top: 6px; inset-inline-start: 6px; background: #fff; border-radius: 5px; padding: 0 7px; font-size: 13px; font-weight: 500; }
+.pickers { display: flex; gap: 10px; flex-wrap: wrap; }
+@media not (pointer: coarse) { .btn.touch { display: none; } }
+.gallery { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.gallery button { border: 0; padding: 0; background: none; border-radius: 7px; }
+.gallery img { width: 148px; height: 148px; object-fit: cover; border-radius: 7px; background: var(--photo); display: block; }
+dialog.large { width: fit-content; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 12px; }
+dialog.large img { display: block; max-width: 100%; min-width: 200px; min-height: 120px; max-height: calc(100dvh - 120px); margin: auto; border-radius: 6px; background: var(--photo); }
+dialog.large .acts { justify-content: center; align-items: center; margin-top: 12px; }
 
 dialog { border: 0; border-radius: 10px; padding: 24px; width: min(440px, calc(100vw - 32px)); color: inherit; }
 dialog::backdrop { background: rgb(25 29 28 / .5); }

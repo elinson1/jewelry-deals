@@ -1,3 +1,4 @@
+import type { ReadyPhoto } from './photos.ts';
 import type { Deal, DealInput, FieldErrors, Lists } from '../shared/model.ts';
 
 export class ApiError extends Error {
@@ -9,7 +10,7 @@ export class ApiError extends Error {
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(20_000) });
+    res = await fetch(`/api${path}`, { ...init, signal: init.signal ?? AbortSignal.timeout(20_000) });
   } catch {
     throw new ApiError('אין חיבור לשרת. צריך לבדוק את האינטרנט ולנסות שוב.', 0);
   }
@@ -25,5 +26,13 @@ export const api = {
   saveDeal: (id: string, input: DealInput) =>
     call<Deal>(`/deals/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   deleteDeal: (id: string) => call<{ ok: true }>(`/deals/${id}`, { method: 'DELETE' }),
+  addPhoto: (dealId: string, id: string, { file, thumb }: ReadyPhoto) => {
+    const body = new FormData();
+    body.set('id', id);
+    body.set('file', file, 'photo.jpg');
+    body.set('thumb', thumb, 'small.jpg');
+    return call<{ ok: true }>(`/deals/${dealId}/photos`, { method: 'POST', body, signal: AbortSignal.timeout(90_000) }); // slow mobile networks
+  },
+  deletePhoto: (id: string) => call<{ ok: true }>(`/photos/${id}`, { method: 'DELETE' }),
   rate: (date: string) => call<{ rate: number; date: string }>(`/rate?date=${date}`),
 };

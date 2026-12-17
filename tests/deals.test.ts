@@ -71,5 +71,5 @@ it('הרשימות ההתחלתיות קיימות', async () => {
   expect([body.stone_type.length, body.shape.length, body.stone_type[0].isSystem]).toEqual([4, 10, true]);
 });
 it('בלי ההגדרה המקומית השרת מסרב לכל בקשה', async () => {
-  for (const path of ['/deals', '/lists', '/nope']) expect((await s.call('GET', path, undefined, { DB: s.db })).status).toBe(403);
+  for (const path of ['/deals', '/lists', '/nope']) expect((await s.call('GET', path, undefined, { ...s.env, LOCAL_DEV: undefined })).status).toBe(403);
 });
