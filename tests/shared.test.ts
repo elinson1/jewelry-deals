@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DealInput } from '../shared/model.ts';
-import { formatMoney, parseDecimal, toDecimalText, totals } from '../shared/money.ts';
+import { formatMoney, parseDecimal, toDecimalText, totals, warnings } from '../shared/money.ts';
 import { cleanDeal, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { sampleDeal } from './sample.ts';
 
@@ -32,6 +32,21 @@ describe('חישובים', () => {
     const d = sampleDeal({ usdRate: 1_000_000, price: max, goldCost: max, stonesCost: max, laborCost: max, extraCost: max });
     expect(Number.isSafeInteger(4 * max.amount * d.usdRate)).toBe(true);
     expect(totals(d, 'USD')).toEqual({ price: 1_000_000_000, cost: 4_000_000_000, profit: -3_000_000_000 });
+  });
+});
+
+describe('אזהרות', () => {
+  const of = (change: Partial<DealInput>) => { const d = sampleDeal(change); return warnings(d, totals(d, 'ILS').profit); };
+  it('אין אזהרה בעסקה מלאה, וגם לא כשהוזנה עלות 0', () => {
+    expect(of({})).toEqual([]);
+    expect(of({ goldCost: ils(0) })).toEqual([]);
+    expect(of({ stonesCost: null, stones: [] })).toEqual([]);
+  });
+  it('הפסד', () => expect(of({ price: ils(100) })).toEqual(['העלות גבוהה מהמחיר, ולכן יש הפסד.']));
+  it('עלות חסרה, רק במצב פירוט', () => {
+    expect(of({ stonesCost: null })).toEqual(['לא הוזנה עלות האבנים. הרווח עלול להיראות גבוה מדי.']);
+    expect(of({ stonesCost: null, goldCost: null })).toEqual(['לא הוזנה עלות הזהב ולא הוזנה עלות האבנים. הרווח עלול להיראות גבוה מדי.']);
+    expect(of({ costMode: 'total', totalCost: ils(5), stonesCost: null, goldCost: null })).toEqual([]);
   });
 });
 

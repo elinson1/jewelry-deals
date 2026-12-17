@@ -58,8 +58,9 @@ export async function getDeal(db: D1Database, id: string): Promise<Deal | null> 
   return row ? toDeal(row, stones!.results, photos!.results) : null;
 }
 
-/** Saves the deal and its stones together: everything or nothing. Sending the same deal twice changes nothing. */
-export async function saveDeal(db: D1Database, id: string, input: DealInput): Promise<'saved' | 'deleted'> {
+/** Saves the deal and its stones together: everything or nothing. Sending the same deal twice changes nothing.
+ *  `partOf` is the first item of the same sale, which is marked together with this one. */
+export async function saveDeal(db: D1Database, id: string, input: DealInput, partOf?: string): Promise<'saved' | 'deleted'> {
   const existing = await db.prepare('SELECT deleted_at FROM deals WHERE id = ?').bind(id).first<Row>();
   if (existing?.deleted_at) return 'deleted';
   const now = new Date().toISOString();
@@ -69,6 +70,7 @@ export async function saveDeal(db: D1Database, id: string, input: DealInput): Pr
   await db.batch([
     db.prepare(`INSERT INTO deals (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates}`)
       .bind(...Object.values(row)),
+    ...(partOf ? [db.prepare('UPDATE deals SET is_part_of_larger_deal = 1 WHERE id = ?').bind(partOf)] : []),
     db.prepare('DELETE FROM stones WHERE deal_id = ?').bind(id),
     ...input.stones.map((s, position) =>
       db.prepare('INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight_each, origin, shape_id, color, clarity, cut) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

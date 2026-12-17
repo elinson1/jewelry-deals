@@ -177,6 +177,60 @@ export const scenarios = {
     assert.equal(await page.$('.photos'), null);
   },
 
+  async 'טיוטה: סגירת הדף לא מאבדת את מה שהוקלד'({ page, base, shot }) {
+    await open(page, base);
+    await fillExample(page, 'לקוחת טיוטה');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { weight: '1', color: 'F' });
+    await page.goto('about:blank');
+    await page.goto(base);
+    await press(page, 'עסקה חדשה', '.top');
+    await until(page, () => document.body.innerText.includes('הוחזרו הפרטים שהוקלדו ולא נשמרו'));
+    assert.deepEqual([await value(page, 'customerName'), await value(page, 'price'), await value(page, 'stones-0-weightEach'), await value(page, 'usdRate')], ['לקוחת טיוטה', '10,000', '1', '3.379']);
+    await shot('draft', { fullPage: false });
+    await press(page, 'התחלה מחדש');
+    await press(page, 'התחלה מחדש', 'dialog');
+    await until(page, () => document.querySelector('#customerName').value === '' && document.querySelector('#usdRate').value === '3.379' && !document.querySelector('.note'));
+    await page.reload();
+    await page.waitForSelector('#customerName');
+    assert.equal(await value(page, 'customerName'), '');
+    await fillExample(page, 'לקוחת טיוטה');
+    await press(page, 'שמירה');
+    await saved(page, base);
+    await page.goto(`${base}/deals/new`);
+    await page.waitForSelector('#customerName');
+    assert.equal(await value(page, 'customerName'), '', 'a saved deal leaves no draft');
+  },
+  async 'טיוטה: יציאה עם תמונות שלא נשמרו מבקשת אישור'({ page, base }) {
+    await open(page, base);
+    await fill(page, 'customerName', 'עם תמונה');
+    await addPhotos(page, 1);
+    await press(page, 'חזרה לרשימה');
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('נשמר כטיוטה, אבל התמונות לא'));
+    await press(page, 'יציאה בלי שמירה', 'dialog');
+    await until(page, () => location.pathname === '/');
+  },
+  async 'תכשיט נוסף מאותה עסקה'({ page, base, shot }) {
+    const first = await put(base, { customerName: 'שני תכשיטים', dealDate: '2026-12-10' });
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(`${base}/deals/${first}`);
+    await press(page, 'תכשיט נוסף מאותה עסקה');
+    await page.waitForSelector('#customerName');
+    assert.deepEqual([await value(page, 'customerName'), await value(page, 'dealDate'), await value(page, 'usdRate'), await value(page, 'price')], ['שני תכשיטים', '2026-12-10', '3.379', '']);
+    await fillExample(page, 'שני תכשיטים');
+    await fill(page, 'goldCost', '');
+    await until(page, () => document.body.innerText.includes('לא הוזנה עלות הזהב. הרווח עלול להיראות גבוה מדי.'));
+    await fill(page, 'price', '10');
+    await until(page, () => document.body.innerText.includes('ולכן יש הפסד'));
+    await noSidewaysScroll(page);
+    await shot('another-phone');
+    await press(page, 'שמירה');
+    const second = await saved(page, base);
+    assert.ok(second.id !== first && second.isPartOfLargerDeal);
+    assert.equal((await (await fetch(`${base}/api/deals/${first}`)).json()).isPartOfLargerDeal, true);
+  },
+
   async 'ניהול: מהוספה ועד מחיקה, במחשב'({ page, base, shot }) {
     await page.setViewport(DESKTOP);
     await mockRate(page);

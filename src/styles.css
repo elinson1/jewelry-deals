@@ -41,6 +41,8 @@ label, .label { display: block; font-weight: 500; font-size: 15px; margin-bottom
 .err { font-size: 14px; color: var(--red); font-weight: 500; margin-top: 4px; }
 .note { font-size: 15px; color: var(--amber); background: var(--amber-bg); border-radius: 7px; padding: 9px 13px; margin-top: 14px; }
 
+.note.draft { margin: 0 0 14px; }
+
 .top { display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--line); padding: 12px 28px; min-height: 70px; }
 .top h1 { font-size: 22px; line-height: 1.3; font-weight: 700; flex: 1; }
 .wrap { padding: 24px 28px 40px; width: 100%; max-width: 1180px; margin: 0 auto; }
@@ -49,7 +51,7 @@ label, .label { display: block; font-weight: 500; font-size: 15px; margin-bottom
 .empty .btn { margin-top: 16px; }
 
 /* list */
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .filter { display: grid; grid-template-columns: 1.5fr 1.5fr 1fr 1fr; gap: 12px 18px; margin-bottom: 16px; }
 .filter > * { min-width: 0; }
 .list { background: #fff; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }

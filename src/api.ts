@@ -29,8 +29,8 @@ export const api = {
     call<Lists>(`/lists/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', headers: JSON_TYPE, body: JSON.stringify(change) }),
   deals: () => call<Deal[]>('/deals'),
   deal: (id: string) => call<Deal>(`/deals/${encodeURIComponent(id)}`),
-  saveDeal: (id: string, input: DealInput) =>
-    call<Deal>(`/deals/${id}`, { method: 'PUT', headers: JSON_TYPE, body: JSON.stringify(input) }),
+  saveDeal: (id: string, input: DealInput, partOf?: string) =>
+    call<Deal>(`/deals/${id}${partOf ? `?partOf=${partOf}` : ''}`, { method: 'PUT', headers: JSON_TYPE, body: JSON.stringify(input) }),
   deleteDeal: (id: string) => call<{ ok: true }>(`/deals/${id}`, { method: 'DELETE' }),
   addPhoto: (dealId: string, id: string, { file, thumb }: ReadyPhoto) => {
     const body = new FormData();

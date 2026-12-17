@@ -3,9 +3,10 @@ import {
   CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, LIST_NAMES, STONE_ORIGINS,
   type Deal, type FieldErrors, type ListKind, type Lists,
 } from '../shared/model.ts';
-import { formatMoney, toDecimalText } from '../shared/money.ts';
+import { formatMoney, toDecimalText, warnings } from '../shared/money.ts';
 import { isRealDate, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { api, ApiError } from './api.ts';
+import { clearDraft, storeDraft, takeDraft } from './draft.ts';
 import { formatDate } from './format.ts';
 import { formFromDeal, liveTotals, newForm, newStone, toInput, totalCarats, type FormState, type MoneyText, type StoneForm } from './formState.ts';
 import { PhotoPicker, type FormPhoto } from './PhotoPicker.tsx';
@@ -45,9 +46,12 @@ interface DealFormProps {
   onLists: (lists: Lists) => void;
   onSaved: (deal: Deal) => void;
   onCancel: () => void;
+  /** Opens an empty form instead of the draft. Only for a new deal. */
+  onRestart?: () => void;
 }
-export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormProps) {
-  const [form, setForm] = useState<FormState>(() => (deal ? formFromDeal(deal) : newForm()));
+export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }: DealFormProps) {
+  const [draft] = useState(() => (deal ? undefined : takeDraft()));
+  const [form, setForm] = useState<FormState>(() => (deal ? formFromDeal(deal) : draft?.form ?? newForm()));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,7 +60,10 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
   const [adding, setAdding] = useState<{ kind: ListKind; choose: (id: string) => void }>();
   const [rateState, setRateState] = useState<'idle' | 'loading' | 'failed'>('idle');
   // Created once, so sending again after a network failure updates the same deal and does not add another.
-  const [id] = useState(() => deal?.id ?? crypto.randomUUID());
+  const [id] = useState(() => deal?.id ?? draft?.id ?? crypto.randomUUID());
+  const saved = useRef(false);
+  const [draftFailed, setDraftFailed] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const [photos, setPhotos] = useState<FormPhoto[]>(() => (deal?.photos ?? []).map((id) => ({ id })));
   const [preparing, setPreparing] = useState(false);
   /** Set once the deal itself is saved but some of its photos are not. */
@@ -106,16 +113,22 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
     set({ usdRate, usdRateDate: null, usdRateSource: 'manual' });
   }
   useEffect(() => {
-    if (!deal) void loadRate(form.dealDate);
+    if (!deal && !form.usdRate) void loadRate(form.dealDate);
     return () => { rateRequest.current++; };
   }, []);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!deal && dirty && !saved.current) setDraftFailed(!storeDraft({ id, form, partOf: draft?.partOf }));
+  }, [form, dirty]);
+
+  // A new deal is kept as a draft, so leaving loses something only in these cases.
+  const atRisk = dirty && (!!deal || photosLeft || draftFailed || photos.some((p) => p.ready));
+  useEffect(() => {
+    if (!atRisk) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [atRisk]);
 
   useEffect(() => {
     if (!focusError.current) return;
@@ -132,13 +145,13 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
     setSaveError(count === 1 ? 'יש שדה אחד שצריך לתקן' : `יש ${count} שדות שצריך לתקן`);
   }
   /** Returns how many photos could not be saved or removed. What succeeded is not sent again. */
-  async function savePhotos(saved: Deal) {
+  async function savePhotos(stored: Deal) {
     let failed = 0;
-    for (const old of saved.photos.filter((x) => !photos.some((p) => p.id === x))) {
+    for (const old of stored.photos.filter((x) => !photos.some((p) => p.id === x))) {
       await api.deletePhoto(old).catch(() => { failed++; });
     }
-    for (const p of photos.filter((x) => x.ready && !saved.photos.includes(x.id))) {
-      await api.addPhoto(saved.id, p.id, p.ready!).catch(() => { failed++; });
+    for (const p of photos.filter((x) => x.ready && !stored.photos.includes(x.id))) {
+      await api.addPhoto(stored.id, p.id, p.ready!).catch(() => { failed++; });
     }
     return failed;
   }
@@ -150,9 +163,13 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
     setErrors({});
     setSaving(true);
     try {
-      const saved = await api.saveDeal(id, input);
-      const failed = await savePhotos(saved);
-      if (!failed) return onSaved(photos.length || saved.photos.length ? await api.deal(id).catch(() => saved) : saved);
+      const result = await api.saveDeal(id, input, form.isPartOfLargerDeal ? draft?.partOf : undefined);
+      if (!deal) {
+        saved.current = true;
+        clearDraft();
+      }
+      const failed = await savePhotos(result);
+      if (!failed) return onSaved(photos.length || result.photos.length ? await api.deal(id).catch(() => result) : result);
       setSaving(false);
       setPhotosLeft(true);
       setSaveError(failed === 1 ? 'העסקה נשמרה, אבל תמונה אחת לא עודכנה.' : `העסקה נשמרה, אבל ${failed} תמונות לא עודכנו.`);
@@ -209,15 +226,22 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
     : manual ? <>הוקלד ידנית. <button type="button" className="link small" onClick={() => void loadRate(form.dealDate)}>החלפה בשער של בנק ישראל</button></>
     : form.usdRateDate ? `בנק ישראל, ${formatDate(form.usdRateDate)}` : null;
   const live = liveTotals(form);
+  const alerts = warnings(toInput(form), live && live.profit);
   const hasExtra = !!form.extraCost.text.trim() && Number(form.extraCost.text.replaceAll(',', '')) !== 0;
 
   return (
     <main className="app">
       <header className="top">
         <h1>{deal ? 'עריכת עסקה' : 'עסקה חדשה'}</h1>
-        <button className="btn" onClick={() => (dirty ? setLeaving(true) : onCancel())}>{deal ? 'ביטול' : 'חזרה לרשימה'}</button>
+        <button className="btn" onClick={() => (atRisk ? setLeaving(true) : onCancel())}>{deal ? 'ביטול' : 'חזרה לרשימה'}</button>
       </header>
       <div className="wrap">
+        {draft && !photosLeft && (
+          <div className="note draft" role="status">
+            {draft.partOf ? `תכשיט נוסף מאותה עסקה. הלקוח, התאריך והשער מולאו.` : 'הוחזרו הפרטים שהוקלדו ולא נשמרו. תמונות צריך לבחור שוב.'}{' '}
+            <button type="button" className="link small" onClick={() => setRestarting(true)}>התחלה מחדש</button>
+          </div>
+        )}
         <p className="hint" style={{ margin: '0 0 12px' }}><span className="req">*</span> שדה חובה. כל הסכומים לפני מע"מ.</p>
 
         <section className="sec">
@@ -324,6 +348,7 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
               </>
             )}
           </div>
+          <div role="status">{alerts.map((a) => <p className="note" key={a}>{a}</p>)}</div>
         </section>
       </div>
 
@@ -335,6 +360,11 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
           <button className="btn main" disabled={saving || preparing} onClick={() => void save()}>{saving ? 'שומר...' : photosLeft ? 'ניסיון נוסף' : 'שמירה'}</button>
         </div>
       </div>
+      {restarting && (
+        <Confirm title="להתחיל טופס ריק?" confirm="התחלה מחדש" cancel="ביטול" onConfirm={() => { saved.current = true; clearDraft(); onRestart?.(); }} onCancel={() => setRestarting(false)}>
+          הפרטים שמולאו בטופס הזה יימחקו. עסקאות שכבר נשמרו לא ישתנו.
+        </Confirm>
+      )}
       {adding && (
         <NameDialog title="הוספה לרשימה" label={LIST_NAMES[adding.kind]} onCancel={() => setAdding(undefined)}
           onSave={async (name) => {
@@ -345,8 +375,8 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel }: DealFormPr
           }} />
       )}
       {leaving && (
-        <Confirm title={photosLeft ? 'לצאת בלי התמונות?' : 'לצאת בלי לשמור?'} confirm="יציאה בלי שמירה" cancel="המשך עריכה" onConfirm={onCancel} onCancel={() => setLeaving(false)}>
-          {photosLeft ? 'העסקה שמורה. השינויים בתמונות שלא עודכנו, ופרטים ששונו מאז, לא יישמרו.' : 'הפרטים שהוזנו בטופס לא יישמרו.'}
+        <Confirm title={photosLeft || (!deal && !draftFailed) ? 'לצאת בלי התמונות?' : 'לצאת בלי לשמור?'} confirm="יציאה בלי שמירה" cancel="המשך עריכה" onConfirm={onCancel} onCancel={() => setLeaving(false)}>
+          {!deal && !photosLeft && !draftFailed ? 'מה שהוקלד נשמר כטיוטה, אבל התמונות לא.' : photosLeft ? 'העסקה שמורה. השינויים בתמונות שלא עודכנו, ופרטים ששונו מאז, לא יישמרו.' : 'הפרטים שהוזנו בטופס לא יישמרו.'}
         </Confirm>
       )}
     </main>

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, type CostPart, type Deal, type Lists } from '../shared/model.ts';
-import { toDecimalText, totals } from '../shared/money.ts';
+import { toDecimalText, totals, warnings } from '../shared/money.ts';
 import { api, ApiError } from './api.ts';
+import { prepareAnother, storedDraft } from './draft.ts';
 import { formatDate, nameOf } from './format.ts';
 import { Gallery } from './Gallery.tsx';
 import { go, Link } from './router.tsx';
@@ -15,11 +16,16 @@ const Fact = ({ name, wide, children }: { name: string; wide?: boolean; children
 export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists; onDeleted: () => void }) {
   const [currency, setCurrency] = useCurrency();
   const [asking, setAsking] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const t = totals(deal, currency);
   const type = nameOf(lists, 'jewelry_type', deal.jewelryTypeId);
 
+  function another() {
+    prepareAnother(deal);
+    go('/deals/new');
+  }
   async function remove() {
     setBusy(true);
     setError('');
@@ -55,6 +61,7 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
             לפני מע"מ. שער להמרה: <bdi dir="ltr">{toDecimalText(deal.usdRate, DECIMALS.rate)}</bdi>,{' '}
             {deal.usdRateDate ? `בנק ישראל, ${formatDate(deal.usdRateDate)}` : 'הוקלד ידנית'}
           </p>
+          {warnings(deal, t.profit).map((w) => <p className="note" key={w}>{w}</p>)}
         </section>
 
         <section className="sec">
@@ -106,8 +113,17 @@ export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists;
             </dl>
           </section>
         )}
-        <button className="btn danger" onClick={() => setAsking(true)}>מחיקת העסקה</button>
+        <div className="bar">
+          <button className="btn" onClick={() => (storedDraft() ? setReplacing(true) : another())}>תכשיט נוסף מאותה עסקה</button>
+          <button className="btn danger" onClick={() => setAsking(true)}>מחיקת העסקה</button>
+        </div>
       </div>
+      {replacing && (
+        <Confirm title="יש טיוטה שלא נשמרה" confirm="מחיקת הטיוטה והמשך" cancel="ביטול" onConfirm={another} onCancel={() => setReplacing(false)}>
+          הוספת תכשיט נוסף תמחק את הטיוטה{storedDraft()?.form.customerName.trim() && ` של ${storedDraft()!.form.customerName.trim()}`}.
+          כדי לשמור אותה קודם, אפשר לפתוח "עסקה חדשה" מהרשימה.
+        </Confirm>
+      )}
       {asking && (
         <Confirm title="למחוק את העסקה?" confirm={busy ? 'מוחק...' : 'מחיקה'} cancel="ביטול" busy={busy} onConfirm={() => void remove()} onCancel={() => { setAsking(false); setError(''); }}>
           <p>{type}, {deal.customerName}, {formatDate(deal.dealDate)}</p>

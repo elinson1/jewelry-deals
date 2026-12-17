@@ -82,7 +82,7 @@ export function createApp(getRate = fetchRate) {
     const deal = cleanDeal(input as DealInput);
     const listErrors = checkListValues(deal, await getLists(c.env.DB));
     if (Object.keys(listErrors).length) return c.json({ error: INVALID, fields: listErrors }, 422);
-    if ((await saveDeal(c.env.DB, id, deal)) === 'deleted') return c.json({ error: 'העסקה נמחקה, ולכן אי אפשר לשמור אותה.' }, 409);
+    if ((await saveDeal(c.env.DB, id, deal, c.req.query('partOf'))) === 'deleted') return c.json({ error: 'העסקה נמחקה, ולכן אי אפשר לשמור אותה.' }, 409);
     return c.json(await getDeal(c.env.DB, id));
   });
 

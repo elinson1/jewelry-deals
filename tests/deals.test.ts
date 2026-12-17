@@ -56,6 +56,11 @@ it('מחיקה מסירה מהרשימה, שומרת את הנתונים וחו�
   expect((await s.call('PUT', `/deals/${ID}`, sampleDeal())).status).toBe(409);
   expect(await s.db.prepare('SELECT count(*) AS n FROM stones').first('n')).toBe(2);
 });
+it('תכשיט נוסף מאותה עסקה מסמן גם את התכשיט הראשון', async () => {
+  await s.call('PUT', `/deals/${ID}`, sampleDeal());
+  await s.call('PUT', `/deals/${ID2}?partOf=${ID}`, sampleDeal({ isPartOfLargerDeal: true }));
+  expect((await s.call('GET', '/deals')).body.map((d: any) => d.isPartOfLargerDeal)).toEqual([true, true]);
+});
 it('הרשימה מסודרת מהחדש לישן', async () => {
   await s.call('PUT', `/deals/${ID}`, sampleDeal({ dealDate: '2026-12-01' }));
   await s.call('PUT', `/deals/${ID2}`, sampleDeal({ dealDate: '2026-12-10' }));

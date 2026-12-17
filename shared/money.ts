@@ -42,6 +42,17 @@ export interface Totals {
   profit: number;
 }
 
+/** Things worth checking that do not block saving. `profit` is null when it cannot be calculated yet. */
+export function warnings(d: CostSource & { stones: unknown[] }, profit: number | null): string[] {
+  const found: string[] = [];
+  if (d.price?.amount > 0 && profit !== null && profit < 0) found.push('העלות גבוהה מהמחיר, ולכן יש הפסד.');
+  if (d.costMode === 'breakdown' && COST_PARTS.some((p) => d[p])) {
+    const missing = [!d.goldCost && 'עלות הזהב', d.stones.length > 0 && !d.stonesCost && 'עלות האבנים'].filter(Boolean);
+    if (missing.length) found.push(`לא הוזנה ${missing.join(' ולא הוזנה ')}. הרווח עלול להיראות גבוה מדי.`);
+  }
+  return found;
+}
+
 /** Sums are kept exact (agorot x 10,000) and rounded only once, at the end. */
 export function totals(deal: CostSource, currency: Currency): Totals {
   const exact = (m: Money | null) => (m ? m.amount * (m.currency === 'USD' ? deal.usdRate : RATE_SCALE) : 0);
