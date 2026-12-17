@@ -138,7 +138,7 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 
 @media (max-width: 900px) {
   .filter { grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-  .row { grid-template-columns: 64px 1.3fr 1fr auto auto auto auto; gap: 0 12px; padding: 12px; font-size: 15px; }
+  .row { grid-template-columns: 64px 1.2fr 1fr 80px repeat(3, minmax(min-content, 84px)); gap: 0 12px; padding: 12px; font-size: 15px; }
   .row .ph { width: 64px; height: 64px; }
 }
 @media (max-width: 760px) {
@@ -187,6 +187,7 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 @media (max-width: 350px) {
   .half:has([type=date], #usdRate) { grid-column: span 12; }
   .filter { grid-template-columns: 1fr; }
+  dialog.large img { max-height: calc(100dvh - 176px); } /* the buttons take two lines */
 }
 @media print {
   .btn, .save, .fab, .seg, .note.done { display: none; }
