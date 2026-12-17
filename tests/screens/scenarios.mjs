@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { sampleDeal } from '../sample.ts';
 import { addPhotos, DESKTOP, fill, fillExample, fillStone, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
 
 const open = async (page, base, size = DESKTOP, reply) => {
@@ -12,6 +14,17 @@ const saved = async (page, base) => {
   await until(page, () => /^\/deals\/[0-9a-f-]{36}$/.test(location.pathname));
   return (await fetch(`${base}/api${new URL(page.url()).pathname}`)).json();
 };
+
+const put = async (base, change, id = randomUUID()) => {
+  const res = await fetch(`${base}/api/deals/${id}`, { method: 'PUT', body: JSON.stringify(sampleDeal(change)) });
+  assert.equal(res.status, 200);
+  return id;
+};
+const names = (page) => page.$$eval('a.row .c2', (x) => x.map((e) => e.textContent));
+const typeDate = (page, id, date) => page.$eval(`#${id}`, (e, v) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
+  e.dispatchEvent(new Event('input', { bubbles: true }));
+}, date);
 
 export const scenarios = {
   async 'טופס: עסקה מלאה ממחשב'({ page, base, shot }) {
@@ -270,6 +283,31 @@ export const scenarios = {
     await page.goto(`${base}/deals/new`);
     await page.waitForSelector('#jewelryTypeId');
     assert.ok(!(await page.$$eval('#jewelryTypeId option', (o) => o.map((x) => x.text))).includes('סיכה'));
+  },
+  async 'חיפוש: לפי לקוח, סוג ותאריך, לבד ויחד'({ page, base, shot }) {
+    await put(base, { customerName: 'חיפוש אחת', jewelryTypeId: 'type-ring', dealDate: '2025-03-01' });
+    await put(base, { customerName: 'חיפוש שתיים', jewelryTypeId: 'type-earrings', dealDate: '2025-03-05' });
+    await put(base, { customerName: 'חיפוש שלוש', jewelryTypeId: 'type-ring', dealDate: '2025-04-01' });
+    await page.setViewport(DESKTOP);
+    await mockRate(page);
+    await page.goto(base);
+    await fill(page, 'f-customer', 'חיפוש');
+    assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש שתיים', 'חיפוש אחת']);
+    await fill(page, 'f-type', 'טבעת');
+    assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש אחת']);
+    await typeDate(page, 'f-to', '2025-03-31');
+    await until(page, () => document.querySelectorAll('a.row').length === 1);
+    assert.match(await text(page, '[role=status]'), /^1 מתוך \d+ עסקאות ניקוי$/);
+    await shot('search-desktop', { fullPage: false });
+    await page.click('a.row');
+    await press(page, 'חזרה לרשימה');
+    await page.waitForSelector('a.row');
+    assert.deepEqual(await names(page), ['חיפוש אחת'], 'the search is kept when coming back');
+    await fill(page, 'f-customer', 'אין כזה');
+    await until(page, () => document.body.innerText.includes('לא נמצאו עסקאות'));
+    await press(page, 'ניקוי');
+    await until(page, () => document.querySelectorAll('a.row').length > 3);
+    assert.deepEqual([await value(page, 'f-customer'), await value(page, 'f-type'), await value(page, 'f-to')], ['', '', '']);
   },
   async 'ניהול: רשימה וכרטיס בטלפון'({ page, base, shot }) {
     await page.setViewport(PHONE);

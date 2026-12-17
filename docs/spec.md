@@ -174,7 +174,7 @@ flowchart LR
 
 | פעולה | נתיב |
 |---|---|
-| רשימה, חיפוש וסינון | `GET /api/deals?customer=&type=&from=&to=` |
+| רשימת כל העסקאות. החיפוש והסינון נעשים בדפדפן, כי הרשימה קטנה וכך התוצאה מיידית | `GET /api/deals` |
 | צפייה, יצירה, עדכון, מחיקה | `GET`, `PUT`, `DELETE /api/deals/:id` |
 | פח מחזור ושחזור | `GET /api/trash`, `POST /api/deals/:id/restore` |
 | העלאה, צפייה ומחיקה של תמונה | `POST /api/deals/:id/photos`, `GET`, `DELETE /api/photos/:id` |

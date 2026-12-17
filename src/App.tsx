@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { NO_FILTER } from '../shared/filter.ts';
 import type { Deal, Lists } from '../shared/model.ts';
 import { api, ApiError } from './api.ts';
 import { DealForm } from './DealForm.tsx';
@@ -13,6 +14,7 @@ export function App() {
   const [lists, setLists] = useState<Lists>();
   const [deals, setDeals] = useState<Deal[]>();
   const [error, setError] = useState('');
+  const [filter, setFilter] = useState(NO_FILTER); // kept here so it survives opening a deal and coming back
   const load = useCallback(async () => {
     try {
       const [l, d] = await Promise.all([api.lists(), api.deals()]);
@@ -32,7 +34,7 @@ export function App() {
 
   if (!lists || !deals) return error ? <Message action="ניסיון נוסף" onAction={() => void load()}>{error}</Message> : <Message>טוען...</Message>;
   if (path === '/') {
-    return <>{error && <p className="note" role="alert" style={{ margin: 0, borderRadius: 0 }}>הרשימה לא עודכנה. {error}</p>}<DealList deals={deals} lists={lists} /></>;
+    return <>{error && <p className="note" role="alert" style={{ margin: 0, borderRadius: 0 }}>הרשימה לא עודכנה. {error}</p>}<DealList deals={deals} lists={lists} filter={filter} onFilter={setFilter} /></>;
   }
   if (path === '/settings') return <Settings lists={lists} onLists={setLists} />;
   if (section === 'deals' && id === 'new' && !action) return <DealForm key="new" lists={lists} onLists={setLists} onSaved={saved} onCancel={() => go('/')} />;

@@ -1,3 +1,4 @@
+import { filterDeals, isFiltered, NO_FILTER, type Filter } from '../shared/filter.ts';
 import type { Deal, Lists } from '../shared/model.ts';
 import { totals } from '../shared/money.ts';
 import { formatDate, nameOf, summary } from './format.ts';
@@ -5,7 +6,17 @@ import { photoUrl } from './photos.ts';
 import { Link } from './router.tsx';
 import { Amount, CurrencySwitch, Message, useCurrency } from './ui.tsx';
 
-export function DealList({ deals, lists }: { deals: Deal[]; lists: Lists }) {
+interface DealListProps {
+  deals: Deal[];
+  lists: Lists;
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
+}
+export function DealList({ deals: all, lists, filter, onFilter }: DealListProps) {
+  const filtered = isFiltered(filter);
+  const deals = filterDeals(all, lists, filter);
+  const change = (part: Partial<Filter>) => onFilter({ ...filter, ...part });
+  const total = all.length === 1 ? 'עסקה אחת' : `${all.length} עסקאות`;
   const [currency, setCurrency] = useCurrency();
   return (
     <main className="app">
@@ -15,13 +26,36 @@ export function DealList({ deals, lists }: { deals: Deal[]; lists: Lists }) {
         <Link className="btn main new" href="/deals/new">עסקה חדשה</Link>
       </header>
       <div className="wrap">
-        {deals.length === 0 ? <Message>עוד לא הוזנו עסקאות. אפשר להתחיל בלחיצה על "עסקה חדשה".</Message> : (
+        {all.length === 0 ? <Message>עוד לא הוזנו עסקאות. אפשר להתחיל בלחיצה על "עסקה חדשה".</Message> : (
           <>
+            <search className="filter">
+              <div>
+                <label htmlFor="f-customer">שם הלקוח</label>
+                <input id="f-customer" type="search" autoComplete="off" value={filter.customer} onChange={(e) => change({ customer: e.target.value })} />
+              </div>
+              <div>
+                <label htmlFor="f-type">סוג התכשיט</label>
+                <input id="f-type" type="search" autoComplete="off" list="f-types" value={filter.type} onChange={(e) => change({ type: e.target.value })} />
+                <datalist id="f-types">{lists.jewelry_type.map((v) => <option key={v.id} value={v.name} />)}</datalist>
+              </div>
+              <div>
+                <label htmlFor="f-from">מתאריך</label>
+                <input id="f-from" type="date" value={filter.from} onChange={(e) => change({ from: e.target.value })} />
+              </div>
+              <div>
+                <label htmlFor="f-to">עד תאריך</label>
+                <input id="f-to" type="date" value={filter.to} onChange={(e) => change({ to: e.target.value })} />
+              </div>
+            </search>
+            {filter.from && filter.to && filter.from > filter.to && <p className="note" role="alert" style={{ margin: '0 0 12px' }}>תאריך ההתחלה מאוחר מתאריך הסיום.</p>}
             <div className="bar">
-              <p className="sub">{deals.length === 1 ? 'עסקה אחת' : `${deals.length} עסקאות`}</p>
+              <p className="sub" role="status">
+                {filtered ? `${deals.length} מתוך ${total}` : total}
+                {filtered && <> <button className="link small" onClick={() => onFilter(NO_FILTER)}>ניקוי</button></>}
+              </p>
               <CurrencySwitch value={currency} onChange={setCurrency} />
             </div>
-            <div className="list">
+            {deals.length === 0 ? <Message>לא נמצאו עסקאות שמתאימות לחיפוש.</Message> : <div className="list">
               <div className="row head" aria-hidden="true">
                 <span>תמונה</span><span>תכשיט</span><span>לקוח</span><span>תאריך</span><span>מחיר</span><span>עלות</span><span>רווח</span>
               </div>
@@ -40,7 +74,7 @@ export function DealList({ deals, lists }: { deals: Deal[]; lists: Lists }) {
                   </Link>
                 );
               })}
-            </div>
+            </div>}
           </>
         )}
       </div>
