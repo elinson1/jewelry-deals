@@ -95,7 +95,7 @@ a.row:focus-visible { outline-offset: -4px; }
 .facts dd { overflow-wrap: anywhere; white-space: pre-line; }
 .facts .wide { grid-column: 1 / -1; }
 .stones-table { width: 100%; border-collapse: collapse; }
-.stones-table th, .stones-table td { text-align: start; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.stones-table th, .stones-table td { text-align: start; padding: 9px 0 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .stones-table th { font-size: 14px; font-weight: 500; color: var(--soft); }
 .stones-table tr:last-child td { border: 0; }
 

@@ -1,0 +1,117 @@
+import { useState, type ReactNode } from 'react';
+import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, type CostPart, type Deal, type Lists } from '../shared/model.ts';
+import { toDecimalText, totals } from '../shared/money.ts';
+import { api, ApiError } from './api.ts';
+import { formatDate, nameOf } from './format.ts';
+import { go, Link } from './router.tsx';
+import { Amount, Confirm, CurrencySwitch, useCurrency } from './ui.tsx';
+
+const PART_NAMES: Record<CostPart, string> = { goldCost: 'עלות הזהב', stonesCost: 'עלות האבנים', laborCost: 'עלות העבודה', extraCost: 'עלויות נוספות' };
+const Fact = ({ name, wide, children }: { name: string; wide?: boolean; children: ReactNode }) => (
+  <div className={wide ? 'wide' : undefined}><dt>{name}</dt><dd>{children}</dd></div>
+);
+
+export function DealPage({ deal, lists, onDeleted }: { deal: Deal; lists: Lists; onDeleted: () => void }) {
+  const [currency, setCurrency] = useCurrency();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const t = totals(deal, currency);
+  const type = nameOf(lists, 'jewelry_type', deal.jewelryTypeId);
+
+  async function remove() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.deleteDeal(deal.id);
+      onDeleted();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return onDeleted(); // already deleted, for example from another device
+      setBusy(false);
+      setError(`העסקה לא נמחקה. ${(e as Error).message}`);
+    }
+  }
+
+  return (
+    <main className="app">
+      <header className="top">
+        <h1>{type}, {deal.customerName}</h1>
+        <Link className="btn" href="/">חזרה לרשימה</Link>
+        <button className="btn main" onClick={() => go(`/deals/${deal.id}/edit`)}>עריכה</button>
+      </header>
+      <div className="wrap">
+        <section className="sec">
+          <div className="bar">
+            <p className="sub">{formatDate(deal.dealDate)}{deal.isPartOfLargerDeal && ', חלק מעסקה עם כמה תכשיטים'}</p>
+            <CurrencySwitch value={currency} onChange={setCurrency} />
+          </div>
+          <dl className="figures">
+            <div><dt>מחיר ששולם</dt><dd><Amount value={t.price} currency={currency} /></dd></div>
+            <div><dt>עלות</dt><dd><Amount value={t.cost} currency={currency} /></dd></div>
+            <div><dt>{t.profit < 0 ? 'הפסד' : 'רווח'}</dt><dd className={t.profit < 0 ? 'loss' : 'profit'}><Amount value={t.profit} currency={currency} /></dd></div>
+          </dl>
+          <p className="hint">
+            לפני מע"מ. שער להמרה: <bdi dir="ltr">{toDecimalText(deal.usdRate, DECIMALS.rate)}</bdi>,{' '}
+            {deal.usdRateDate ? `בנק ישראל, ${formatDate(deal.usdRateDate)}` : 'הוקלד ידנית'}
+          </p>
+        </section>
+
+        <section className="sec">
+          <h2>תכשיט</h2>
+          <dl className="facts">
+            <Fact name="סוג">{type}</Fact>
+            <Fact name="זהב">{GOLD_COLORS[deal.goldColor]}, {deal.goldKarat} קראט</Fact>
+            <Fact name="משקל הזהב">{toDecimalText(deal.goldWeight, DECIMALS.gold)} גרם</Fact>
+            <Fact name="תעודה">{deal.hasCertificate ? deal.certificateNumber || 'ניתנה' : 'לא ניתנה'}</Fact>
+            {deal.description && <Fact name="תיאור" wide>{deal.description}</Fact>}
+            {deal.notes && <Fact name="הערות" wide>{deal.notes}</Fact>}
+          </dl>
+        </section>
+
+        {deal.stones.length > 0 && (
+          <section className="sec">
+            <h2>אבנים</h2>
+            <table className="stones-table">
+              <thead><tr><th>אבן</th><th>כמות</th><th>משקל לאבן</th><th>משקל כולל</th><th>צורה</th><th>צבע</th><th>ניקיון</th><th>ליטוש</th></tr></thead>
+              <tbody>
+                {deal.stones.map((s, i) => (
+                  <tr key={i}>
+                    <td data-label="אבן">{nameOf(lists, 'stone_type', s.stoneTypeId)}, {STONE_ORIGINS[s.origin]}</td>
+                    <td data-label="כמות">{s.quantity}</td>
+                    <td data-label="משקל לאבן">{toDecimalText(s.weightEach, DECIMALS.carat, 2)} קראט</td>
+                    <td data-label="משקל כולל">{toDecimalText(s.weightEach * s.quantity, DECIMALS.carat, 2)} קראט</td>
+                    <td data-label="צורה">{nameOf(lists, 'shape', s.shapeId)}</td>
+                    <td data-label="צבע">{s.color || '-'}</td>
+                    <td data-label="ניקיון">{s.clarity || '-'}</td>
+                    <td data-label="ליטוש">{s.cut || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {deal.costMode === 'breakdown' && (
+          <section className="sec">
+            <h2>פירוט העלות, כפי שהוזן</h2>
+            <dl className="facts">
+              {(Object.keys(PART_NAMES) as CostPart[]).map((p) => deal[p] && (
+                <Fact key={p} name={PART_NAMES[p]}>
+                  <Amount value={deal[p].amount} currency={deal[p].currency} />
+                  {p === 'extraCost' && deal.extraCostDetails && ` (${deal.extraCostDetails})`}
+                </Fact>
+              ))}
+            </dl>
+          </section>
+        )}
+        <button className="btn danger" onClick={() => setAsking(true)}>מחיקת העסקה</button>
+      </div>
+      {asking && (
+        <Confirm title="למחוק את העסקה?" confirm={busy ? 'מוחק...' : 'מחיקה'} cancel="ביטול" busy={busy} onConfirm={() => void remove()} onCancel={() => { setAsking(false); setError(''); }}>
+          <p>{type}, {deal.customerName}, {formatDate(deal.dealDate)}</p>
+          {error && <p className="err" role="alert">{error}</p>}
+        </Confirm>
+      )}
+    </main>
+  );
+}

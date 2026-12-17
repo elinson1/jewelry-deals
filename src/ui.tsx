@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Currency } from '../shared/model.ts';
+import { formatMoney } from '../shared/money.ts';
 
 interface ConfirmProps {
   title: string;
@@ -21,5 +23,30 @@ export function Confirm({ title, confirm, cancel, busy, onConfirm, onCancel, chi
         <button className="btn" autoFocus onClick={onCancel}>{cancel}</button>
       </div>
     </dialog>
+  );
+}
+
+export const Amount = ({ value, currency }: { value: number; currency: Currency }) => <bdi dir="ltr">{formatMoney(value, currency)}</bdi>;
+
+/** The chosen display currency is remembered on this device. */
+export function useCurrency() {
+  const [currency, setCurrency] = useState<Currency>(() => (localStorage.getItem('currency') === 'USD' ? 'USD' : 'ILS'));
+  return [currency, (c: Currency) => { localStorage.setItem('currency', c); setCurrency(c); }] as const;
+}
+export function CurrencySwitch({ value, onChange }: { value: Currency; onChange: (c: Currency) => void }) {
+  return (
+    <div className="seg" role="group" aria-label="מטבע תצוגה">
+      <button aria-pressed={value === 'ILS'} aria-label="שקלים" onClick={() => onChange('ILS')}>₪</button>
+      <button aria-pressed={value === 'USD'} aria-label="דולרים" onClick={() => onChange('USD')}>$</button>
+    </div>
+  );
+}
+
+export function Message({ children, action, onAction }: { children: ReactNode; action?: string; onAction?: () => void }) {
+  return (
+    <div className="empty">
+      <p>{children}</p>
+      {action && <button className="btn" onClick={onAction}>{action}</button>}
+    </div>
   );
 }

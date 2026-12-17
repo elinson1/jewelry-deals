@@ -4,6 +4,17 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
+const address = `http://127.0.0.1:${process.env.WEB_PORT ?? 5180}`;
+const isUp = () => fetch(`${address}/api/health`).then((r) => r.ok, () => false);
+if (process.argv.includes('--open')) {
+  const open = () => spawn('cmd', ['/c', 'start', '', address], { stdio: 'ignore' });
+  if (await isUp()) {
+    open();
+    setTimeout(() => process.exit(0), 500);
+    await new Promise(() => {});
+  }
+  const timer = setInterval(async () => { if (await isUp()) { clearInterval(timer); open(); } }, 1000);
+}
 if (!existsSync('dist')) mkdirSync('dist'); // the server config points at this folder
 const node = process.execPath;
 const wrangler = 'node_modules/wrangler/bin/wrangler.js';

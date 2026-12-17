@@ -8,9 +8,8 @@ const open = async (page, base, size = DESKTOP, reply) => {
   await page.waitForSelector('#customerName');
 };
 const saved = async (page, base) => {
-  await until(page, () => document.title.startsWith('saved ') || /^\/deals\/[0-9a-f-]{36}$/.test(location.pathname));
-  const id = (await page.title()).startsWith('saved ') ? (await page.title()).slice(6) : new URL(page.url()).pathname.slice(7);
-  return (await fetch(`${base}/api/deals/${id}`)).json();
+  await until(page, () => /^\/deals\/[0-9a-f-]{36}$/.test(location.pathname));
+  return (await fetch(`${base}/api${new URL(page.url()).pathname}`)).json();
 };
 
 export const scenarios = {
@@ -106,5 +105,79 @@ export const scenarios = {
     await press(page, 'שמירה');
     await saved(page, base);
     assert.equal((await (await fetch(`${base}/api/deals`)).json()).length, before + 1);
+  },
+
+  async 'ניהול: מהוספה ועד מחיקה, במחשב'({ page, base, shot }) {
+    await page.setViewport(DESKTOP);
+    await mockRate(page);
+    await page.goto(base);
+    await press(page, 'עסקה חדשה', '.top');
+    await fillExample(page, 'לקוחה לניהול');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { quantity: '4', weight: '0.05', color: 'G' });
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('h1')?.textContent === 'טבעת, לקוחה לניהול');
+    assert.match(await text(page, '.figures'), /10,000 ₪ עלות 6,179 ₪ רווח 3,821 ₪/);
+    assert.match(await text(page, '.stones-table'), /יהלום, טבעי 4 0.05 קראט 0.20 קראט עגול G/);
+    await page.click('[aria-label="דולרים"]');
+    assert.match(await text(page, '.figures'), /\$2,959.46 עלות \$1,828.65 רווח \$1,130.81/);
+    await shot('deal-desktop');
+
+    await press(page, 'עריכה');
+    await page.waitForSelector('#customerName');
+    assert.deepEqual([await value(page, 'price'), await value(page, 'usdRate'), await value(page, 'stones-0-weightEach')], ['10000', '3.379', '0.05']);
+    await fill(page, 'price', '5000');
+    assert.match(await text(page, '.save .in'), /הפסד -1,179 ₪/);
+    await press(page, 'ביטול');
+    await press(page, 'המשך עריכה', 'dialog');
+    assert.equal(await value(page, 'price'), '5000');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('.figures')?.innerText.includes('הפסד'));
+
+    await press(page, 'חזרה לרשימה');
+    const row = () => page.$$eval('a.row', (x) => x.map((e) => e.innerText.replace(/\s+/g, ' ')).find((t) => t.includes('לקוחה לניהול')));
+    await page.waitForSelector('a.row');
+    assert.match(await row(), /-\$348.92/);
+    await page.reload();
+    await page.waitForSelector('a.row');
+    assert.match(await row(), /\$1,479.73/, 'the chosen currency is remembered');
+    await page.click('[aria-label="שקלים"]');
+    await noSidewaysScroll(page);
+    await shot('list-desktop', { fullPage: false });
+
+    await page.$$eval('a.row', (x) => x.find((e) => e.innerText.includes('לקוחה לניהול')).click());
+    await press(page, 'מחיקת העסקה');
+    assert.match(await text(page, 'dialog'), /טבעת, לקוחה לניהול, \d\d\.\d\d\.\d{4}/);
+    await press(page, 'ביטול', 'dialog');
+    assert.ok(await page.$('.figures'));
+    await press(page, 'מחיקת העסקה');
+    await press(page, 'מחיקה', 'dialog');
+    await until(page, () => location.pathname === '/');
+    assert.equal(await row(), undefined);
+    await page.reload();
+    await page.waitForSelector('h1');
+    await until(page, () => document.body.innerText.includes('עסק'));
+    assert.equal(await row(), undefined);
+  },
+  async 'ניהול: רשימה וכרטיס בטלפון'({ page, base, shot }) {
+    await page.setViewport(PHONE);
+    await mockRate(page);
+    await page.goto(base);
+    await page.waitForSelector('a.row');
+    await noSidewaysScroll(page);
+    await shot('list-phone', { fullPage: false });
+    await page.$$eval('a.row', (x) => x.find((e) => e.innerText.includes('דניאל כהן')).click());
+    await page.waitForSelector('.stones-table');
+    await noSidewaysScroll(page);
+    await shot('deal-phone');
+    await page.goBack();
+    await page.waitForSelector('a.row');
+  },
+  async 'ניהול: עסקה שלא קיימת וכתובת שגויה'({ page, base }) {
+    await page.goto(`${base}/deals/a1b2c3d4-0000-4000-8000-00000000ffff`);
+    await until(page, () => document.body.innerText.includes('העסקה לא נמצאה'));
+    await page.goto(`${base}/nothing`);
+    await press(page, 'חזרה לרשימה');
+    await until(page, () => document.querySelector('h1')?.textContent === 'עסקאות');
   },
 };
