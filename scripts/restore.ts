@@ -42,7 +42,9 @@ export async function restoreBackup(zip: Uint8Array, { DB, PHOTOS }: { DB: D1Dat
     await PHOTOS.put(key, files[`photos/${key}`]!, { httpMetadata: { contentType: 'image/jpeg' } });
   }
   // All the data goes in one batch after the files. If anything fails the system stays empty, and it is safe to run again.
-  const rows = { ...tables, photos };
+  // Backups made before a group of stones could be weighed together call the weight of one stone weight_each.
+  const stones = tables.stones.map(({ weight_each, ...row }) => (weight_each === undefined ? row : { ...row, weight: weight_each }));
+  const rows = { ...tables, stones, photos };
   await DB.batch([DB.prepare('DELETE FROM list_values'), ...ORDER.flatMap((table) => rows[table].map((row) => {
     const columns = Object.keys(row);
     if (columns.some((c) => !/^[a-z_]+$/.test(c))) throw new Error(`Unexpected column in ${table}`);

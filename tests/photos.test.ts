@@ -65,3 +65,24 @@ it('בלי הרשאה אין גישה לתמונה', async () => {
   await upload(photoId(1));
   expect((await s.call('GET', `/photos/${photoId(1)}`, undefined, { ...s.env, LOCAL_DEV: undefined })).status).toBe(403);
 });
+
+it('בחירת תמונה ראשית משנה את הסדר, ותמונה שלא נשלחה נשארת בסוף', async () => {
+  for (const n of [1, 2, 3, 4]) await upload(photoId(n));
+  const order = (ids: string[]) => s.call('PUT', `/deals/${DEAL}/photos/order`, ids);
+  expect((await order([3, 1, 2, 4].map(photoId))).status).toBe(200);
+  expect(await photos()).toEqual([3, 1, 2, 4].map(photoId));
+  // Photo 4 was added from another device meanwhile, so this form does not know it.
+  expect((await order([2, 3, 1].map(photoId))).status).toBe(200);
+  expect(await photos()).toEqual([2, 3, 1, 4].map(photoId));
+  await upload(photoId(5));
+  expect(await photos()).toEqual([2, 3, 1, 4, 5].map(photoId));
+});
+it('סדר תמונות לא תקין או לעסקה שלא קיימת נדחה', async () => {
+  await upload(photoId(1));
+  const order = (body: unknown, deal = DEAL) => s.call('PUT', `/deals/${deal}/photos/order`, body);
+  expect((await order('x')).status).toBe(400);
+  expect((await order(['../x'])).status).toBe(400);
+  expect((await order([photoId(1), photoId(1)])).status).toBe(400);
+  expect((await order([photoId(1)], DEAL.replace('a1', 'ff'))).status).toBe(404);
+  expect(await photos()).toEqual([photoId(1)]);
+});

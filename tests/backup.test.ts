@@ -76,6 +76,19 @@ it('שחזור גיבוי למערכת ריקה מחזיר את כל הנתונ�
     await empty.stop();
   }
 });
+it('גיבוי ישן, מלפני שאפשר היה לשקול קבוצה יחד, משוחזר', async () => {
+  await s.call('PUT', `/deals/${ID}`, sampleDeal());
+  const backup = (await s.call('GET', '/backup')).body;
+  backup.tables.stones = backup.tables.stones.map(({ weight, weight_for, ...row }: Record<string, unknown>) => ({ ...row, weight_each: weight }));
+  const { parts } = await buildBackup(backup, undefined, get(s));
+  const empty = await startServer();
+  try {
+    await restoreBackup(await join(parts), empty.env);
+    expect((await empty.call('GET', `/deals/${ID}`)).body.stones).toEqual(sampleDeal().stones);
+  } finally {
+    await empty.stop();
+  }
+});
 it('גיבוי פגום נדחה, ושום דבר לא נכתב', async () => {
   await s.call('PUT', `/deals/${ID}`, sampleDeal());
   await addPhoto(ID, PHOTO, 1);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DealInput } from '../shared/model.ts';
+import { stoneWeights, type DealInput } from '../shared/model.ts';
 import { formatMoney, parseDecimal, toDecimalText, totals, warnings } from '../shared/money.ts';
 import { cleanDeal, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { sampleDeal } from './sample.ts';
@@ -98,7 +98,8 @@ describe('כללי השדות', () => {
     ['צבע זהב', { goldColor: 'toString' }, ['goldColor']],
     ['הערות ארוכות', { notes: 'א'.repeat(2001) }, ['notes']],
     ['כמות אבנים', stone({ quantity: 0 }), ['stones.0.quantity']],
-    ['משקל אבן', stone({ weightEach: null }), ['stones.0.weightEach']],
+    ['משקל אבן', stone({ weight: null }), ['stones.0.weight']],
+    ['למי המשקל שייך', stone({ weightFor: 'x' }), ['stones.0.weightFor']],
     ['מקור אבן', stone({ origin: '' }), ['stones.0.origin']],
     ['צורה', stone({ shapeId: '' }), ['stones.0.shapeId']],
     ['צבע יהלום', stone({ color: 'ירוק' }), ['stones.0.color']],
@@ -118,6 +119,15 @@ describe('כללי השדות', () => {
     expect(c).toMatchObject({ goldCost: null, stonesCost: null, extraCost: null, extraCostDetails: '', certificateNumber: '', customerName: 'נועה לוי' });
     expect(c).not.toHaveProperty('junk');
     expect(cleanDeal(sampleDeal({ totalCost: ils(5) })).totalCost).toBeNull();
+  });
+  it('אבן אחת נשקלת תמיד לבד, וקבוצה אפשר לשקול יחד', () => {
+    const [one, group] = cleanDeal(sampleDeal({ stones: [
+      { ...sampleDeal().stones[0]!, quantity: 1, weightFor: 'group' },
+      { ...sampleDeal().stones[1]!, quantity: 3, weight: 100, weightFor: 'group' },
+    ] })).stones;
+    expect([one!.weightFor, group!.weightFor]).toEqual(['each', 'group']);
+    expect(stoneWeights(group!)).toEqual({ each: 100 / 3, total: 100 });
+    expect(stoneWeights({ quantity: 4, weight: 50, weightFor: 'each' })).toEqual({ each: 50, total: 200 });
   });
   it('"היום" הוא לפי שעון ישראל', () => expect(todayInIsrael(new Date('2026-12-16T22:30:00Z'))).toBe('2026-12-17'));
 });

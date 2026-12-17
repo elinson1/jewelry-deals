@@ -25,6 +25,15 @@ const put = async (base, change, id = randomUUID()) => {
   assert.equal(res.status, 200);
   return id;
 };
+/** Opens the jewelry type list and sets which types are checked. */
+const chooseTypes = async (page, chosen) => {
+  if (await page.$eval('#f-type', (b) => b.getAttribute('aria-expanded')) !== 'true') await page.click('#f-type');
+  await page.waitForSelector('#f-types');
+  await page.$$eval('#f-types label.chk', (labels, want) => labels.forEach((l) => {
+    const box = l.querySelector('input');
+    if (box.checked !== want.includes(l.querySelector('span').textContent)) box.click();
+  }), chosen);
+};
 const names = (page) => page.$$eval('a.row .c2', (x) => x.map((e) => e.textContent));
 const typeDate = (page, id, date) => page.$eval(`#${id}`, (e, v) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
@@ -46,7 +55,7 @@ export const scenarios = {
     const deal = await saved(page, base);
     assert.equal(deal.customerName, 'נועה לוי');
     assert.deepEqual([deal.price.amount, deal.stonesCost, deal.usdRate, deal.usdRateDate, deal.goldWeight], [1_000_000, { amount: 100_000, currency: 'USD' }, 33_790, '2026-12-16', 420]);
-    assert.deepEqual(deal.stones.map((s) => [s.quantity, s.weightEach, s.color]), [[1, 1000, 'F'], [4, 50, 'G']]);
+    assert.deepEqual(deal.stones.map((s) => [s.quantity, s.weight, s.weightFor, s.color]), [[1, 1000, 'each', 'F'], [4, 50, 'each', 'G']]);
   },
   async 'טופס: עסקה מלאה מטלפון'({ page, base, shot }) {
     await open(page, base, PHONE);
@@ -56,7 +65,7 @@ export const scenarios = {
     await noSidewaysScroll(page);
     await shot('form-phone');
     await press(page, 'שמירה');
-    assert.equal((await saved(page, base)).stones[0].weightEach, 500);
+    assert.equal((await saved(page, base)).stones[0].weight, 500);
   },
   async 'טופס: שדות חסרים חוסמים שמירה ולא מוחקים'({ page, base, shot }) {
     await open(page, base);
@@ -66,7 +75,7 @@ export const scenarios = {
     await page.waitForSelector('[aria-invalid=true]');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'customerName');
     const bad = await page.$$eval('[aria-invalid=true]', (x) => x.map((e) => e.id));
-    assert.deepEqual(bad, ['customerName', 'price', 'jewelryTypeId', 'goldWeight', 'goldKarat', 'goldColor', 'stones-0-weightEach', 'stones-0-origin', 'stones-0-shapeId', 'goldCost']);
+    assert.deepEqual(bad, ['customerName', 'price', 'jewelryTypeId', 'goldWeight', 'goldKarat', 'goldColor', 'stones-0-weight', 'stones-0-origin', 'stones-0-shapeId', 'goldCost']);
     assert.equal(await value(page, 'price'), '3,5');
     await shot('form-errors');
     await fill(page, 'customerName', 'א');
@@ -175,6 +184,58 @@ export const scenarios = {
     await saved(page, base);
     assert.deepEqual((await stored())[0].photos, [second]);
   },
+  async 'תמונות: בחירת תמונה ראשית, בעסקה חדשה ובעריכה'({ page, base, shot }) {
+    await open(page, base);
+    await fillExample(page, 'תמונה ראשית');
+    await addPhotos(page, 3);
+    assert.equal(await page.$('[aria-label="הפיכת תמונה 1 לראשית"]'), null, 'the main photo has no such button');
+    await page.click('[aria-label="הפיכת תמונה 3 לראשית"]');
+    await until(page, () => document.activeElement?.getAttribute('aria-label') === 'הסרת תמונה 1');
+    await shot('form-main-photo');
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    // The third picture is the phone sketch, the only one taller than wide.
+    const tall = await page.evaluate(async (id) => {
+      const b = await createImageBitmap(await (await fetch(`/api/photos/${id}?size=small`)).blob());
+      return b.height > b.width;
+    }, deal.photos[0]);
+    assert.ok(tall, 'the chosen photo is first');
+
+    await press(page, 'עריכה');
+    await page.waitForSelector('.photos li');
+    await page.click('[aria-label="הפיכת תמונה 2 לראשית"]');
+    await press(page, 'שמירה');
+    const [a, b, c] = deal.photos;
+    assert.deepEqual((await saved(page, base)).photos, [b, a, c]);
+    await press(page, 'חזרה לרשימה');
+    await until(page, (id) => [...document.querySelectorAll('a.row')].find((r) => r.innerText.includes('תמונה ראשית'))?.querySelector('img')?.src.includes(id), b);
+  },
+  async 'אבנים: משקל לאבן או לכל הקבוצה'({ page, base, shot }) {
+    await open(page, base, PHONE);
+    await fillExample(page, 'משקל קבוצה');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { quantity: '1', weight: '0.1' });
+    assert.equal(await page.$('[aria-label="המשקל שהוזן, אבן 1"]'), null, 'one stone has no choice');
+    await fill(page, 'stones-0-quantity', '3');
+    await until(page, () => document.querySelector('.stone .sh .sub')?.textContent === 'משקל כולל: 0.30 קראט');
+    await press(page, 'לכל הקבוצה');
+    await until(page, () => document.querySelector('.stone .sh .sub')?.textContent === 'בערך 0.033 קראט לאבן');
+    assert.equal(await text(page, 'label[for="stones-0-weight"]'), 'משקל הקבוצה (קראט) *');
+    await noSidewaysScroll(page);
+    await shot('form-stone-group-phone');
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    assert.deepEqual(deal.stones.map((s) => [s.quantity, s.weight, s.weightFor]), [[3, 100, 'group']]);
+    await until(page, () => document.querySelector('.stones-table tbody tr')?.innerText.includes('בערך 0.033 קראט'));
+    assert.match(await text(page, '.stones-table tbody tr'), /0\.10 קראט/);
+
+    await press(page, 'עריכה');
+    await page.waitForSelector('#stones-0-weight');
+    assert.equal(await value(page, 'stones-0-weight'), '0.1');
+    await press(page, 'לאבן');
+    await press(page, 'שמירה');
+    assert.deepEqual((await saved(page, base)).stones.map((s) => [s.weight, s.weightFor]), [[100, 'each']]);
+  },
   async 'תמונות: קובץ שלא נפתח מקבל הודעה ברורה'({ page, base }) {
     await open(page, base);
     await (await page.$('#photo-files')).uploadFile(fileURLToPath(new URL('../../package.json', import.meta.url)));
@@ -191,7 +252,7 @@ export const scenarios = {
     await page.goto(base);
     await press(page, 'עסקה חדשה', '.top');
     await until(page, () => document.body.innerText.includes('הוחזרו הפרטים שהוקלדו ולא נשמרו'));
-    assert.deepEqual([await value(page, 'customerName'), await value(page, 'price'), await value(page, 'stones-0-weightEach'), await value(page, 'usdRate')], ['לקוחת טיוטה', '10,000', '1', '3.379']);
+    assert.deepEqual([await value(page, 'customerName'), await value(page, 'price'), await value(page, 'stones-0-weight'), await value(page, 'usdRate')], ['לקוחת טיוטה', '10,000', '1', '3.379']);
     await shot('draft', { fullPage: false });
     await press(page, 'התחלה מחדש');
     await press(page, 'התחלה מחדש', 'dialog');
@@ -254,7 +315,7 @@ export const scenarios = {
 
     await press(page, 'עריכה');
     await page.waitForSelector('#customerName');
-    assert.deepEqual([await value(page, 'price'), await value(page, 'usdRate'), await value(page, 'stones-0-weightEach')], ['10000', '3.379', '0.05']);
+    assert.deepEqual([await value(page, 'price'), await value(page, 'usdRate'), await value(page, 'stones-0-weight')], ['10000', '3.379', '0.05']);
     await fill(page, 'price', '5000');
     assert.match(await text(page, '.save .in'), /הפסד -1,179 ₪/);
     await press(page, 'ביטול');
@@ -343,37 +404,56 @@ export const scenarios = {
     await page.waitForSelector('#jewelryTypeId');
     assert.ok(!(await page.$$eval('#jewelryTypeId option', (o) => o.map((x) => x.text))).includes('סיכה'));
   },
-  async 'חיפוש: לפי לקוח, סוג ותאריך, לבד ויחד'({ page, base, shot }) {
+  async 'חיפוש: לפי טקסט, כמה סוגים ותאריך, לבד ויחד, עם סיכום'({ page, base, shot }) {
     await put(base, { customerName: 'חיפוש אחת', jewelryTypeId: 'type-ring', dealDate: '2025-03-01' });
-    await put(base, { customerName: 'חיפוש שתיים', jewelryTypeId: 'type-earrings', dealDate: '2025-03-05' });
-    await put(base, { customerName: 'חיפוש שלוש', jewelryTypeId: 'type-ring', dealDate: '2025-04-01' });
+    await put(base, { customerName: 'חיפוש שתיים', jewelryTypeId: 'type-earrings', dealDate: '2025-03-05', notes: 'אריזת מתנה' });
+    await put(base, { customerName: 'חיפוש שלוש', jewelryTypeId: 'type-ring', dealDate: '2025-04-01', description: 'סוליטר חיפוש' });
+    await put(base, { customerName: 'חיפוש ארבע', jewelryTypeId: 'type-necklace', dealDate: '2025-03-02' });
     await page.setViewport(DESKTOP);
     await mockRate(page);
     await page.goto(base);
-    await fill(page, 'f-customer', 'חיפוש');
-    assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש שתיים', 'חיפוש אחת']);
-    await fill(page, 'f-type', 'טבעת');
+    await fill(page, 'f-text', 'חיפוש');
+    assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש שתיים', 'חיפוש ארבע', 'חיפוש אחת']);
+    assert.equal(await text(page, '.sums'), 'סה"כ מחיר 40,000 ₪ סה"כ עלות 24,716 ₪ סה"כ רווח 15,284 ₪');
+    await fill(page, 'f-text', 'מתנה');
+    assert.deepEqual(await names(page), ['חיפוש שתיים'], 'notes are searched');
+    await fill(page, 'f-text', 'סוליטר שלוש');
+    assert.deepEqual(await names(page), ['חיפוש שלוש'], 'every word, in name or description');
+    await fill(page, 'f-text', 'חיפוש');
+    await chooseTypes(page, ['טבעת']);
+    assert.equal(await text(page, '#f-type'), 'טבעת');
     assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש אחת']);
+    await chooseTypes(page, ['טבעת', 'עגילים']);
+    assert.equal(await text(page, '#f-type'), 'טבעת, עגילים');
+    assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש שתיים', 'חיפוש אחת']);
+    await shot('search-types-open', { fullPage: false });
+    await page.keyboard.press('Escape');
+    await until(page, () => !document.querySelector('#f-types') && document.activeElement?.id === 'f-type');
     await typeDate(page, 'f-to', '2025-03-31');
-    await until(page, () => document.querySelectorAll('a.row').length === 1);
-    assert.match(await text(page, '[role=status]'), /^1 מתוך \d+ עסקאות ניקוי$/);
+    await until(page, () => document.querySelectorAll('a.row').length === 2);
+    assert.match(await text(page, '[role=status]'), /^2 מתוך \d+ עסקאות ניקוי$/);
+    assert.equal(await text(page, '.sums'), 'סה"כ מחיר 20,000 ₪ סה"כ עלות 12,358 ₪ סה"כ רווח 7,642 ₪');
     await shot('search-desktop', { fullPage: false });
     await page.click('a.row');
     await press(page, 'חזרה לרשימה');
     await page.waitForSelector('a.row');
-    assert.deepEqual(await names(page), ['חיפוש אחת'], 'the search is kept when coming back');
-    await fill(page, 'f-customer', 'אין כזה');
+    assert.deepEqual(await names(page), ['חיפוש שתיים', 'חיפוש אחת'], 'the search is kept when coming back');
+    await page.click('#f-type');
+    await page.click('h1'); // a click elsewhere closes the list
+    await until(page, () => !document.querySelector('#f-types'));
+    await fill(page, 'f-text', 'אין כזה');
     await until(page, () => document.body.innerText.includes('לא נמצאו עסקאות'));
+    assert.equal(await page.$('.sums'), null);
     await press(page, 'ניקוי');
     await until(page, () => document.querySelectorAll('a.row').length > 3);
-    assert.deepEqual([await value(page, 'f-customer'), await value(page, 'f-type'), await value(page, 'f-to')], ['', '', '']);
+    assert.deepEqual([await value(page, 'f-text'), await text(page, '#f-type'), await value(page, 'f-to')], ['', 'כל הסוגים', '']);
   },
   async 'אקסל: מיוצאות רק העסקאות שמוצגות'({ page, base, downloaded }) {
     await put(base, { customerName: 'לאקסל', dealDate: '2024-05-01' });
     await page.setViewport(DESKTOP);
     await mockRate(page);
     await page.goto(base);
-    await fill(page, 'f-customer', 'לאקסל');
+    await fill(page, 'f-text', 'לאקסל');
     await press(page, 'ייצוא לאקסל');
     const file = await downloaded();
     assert.match(file, /עסקאות-\d{4}-\d\d-\d\d\.xlsx$/);
@@ -544,10 +624,10 @@ export const scenarios = {
     await fill(page, 'laborCost', '');
     await fill(page, 'goldWeight', '0,420');
     await press(page, '+ הוספת אבן');
-    await fill(page, 'stones-0-weightEach', '0,305');
+    await fill(page, 'stones-0-weight', '0,305');
     await press(page, 'שמירה');
     await page.waitForSelector('#goldWeight-err');
-    assert.ok(await page.$('#stones-0-weightEach-err'));
+    assert.ok(await page.$('#stones-0-weight-err'));
     assert.match(await bar(), /יש \d+ שדות שצריך לתקן/);
     await press(page, 'הסרה');
     for (const [id, v] of [['customerName', 'א'], ['goldWeight', '0.42']]) await fill(page, id, v);
@@ -573,7 +653,7 @@ export const scenarios = {
     await page.setViewport(PHONE);
     await mockRate(page);
     await page.goto(base);
-    await fill(page, 'f-customer', 'דניאל');
+    await fill(page, 'f-text', 'דניאל');
     await press(page, 'עסקה חדשה', '.fab');
     await fillExample(page, 'בדולרים');
     await fill(page, 'price', '$3,000');

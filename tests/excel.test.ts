@@ -27,10 +27,16 @@ it('הסכומים בקובץ זהים לאלה שבמסך', () => {
 it('גיליון אבנים: שורה לכל אבן, עם מזהה העסקה', () => {
   const { rows } = read(dealsWorkbook([deal(), deal({ stones: [] })], lists), 2);
   expect(rows).toHaveLength(2);
+  expect(rows[1]).toMatchObject({ 'המשקל הוזן': 'לאבן' });
   expect(rows[1]).toMatchObject({ 'סוג אבן': 'יהלום', 'כמות': 4, 'משקל לאבן (קראט)': 0.05, 'משקל כולל (קראט)': 0.2, 'מקור': 'מעבדה', 'מזהה עסקה': 'x1' });
 });
 it('טקסט עם סימנים מיוחדים לא שובר את הקובץ ולא הופך לנוסחה', () => {
   const { xml } = read(dealsWorkbook([deal({ customerName: '=1+1 <a> & "b"\u0001', notes: 'שורה\nשנייה' })], lists), 1);
   expect(xml).toContain('=1+1 &lt;a&gt; &amp; &quot;b&quot;</t>');
   expect(xml).not.toContain('<f>');
+});
+it('קבוצה שנשקלה יחד: המשקל הכולל כפי שהוזן, ולאבן ממוצע מעוגל', () => {
+  const stones = [{ ...sampleDeal().stones[1]!, quantity: 3, weight: 100, weightFor: 'group' as const }];
+  const { rows } = read(dealsWorkbook([deal({ stones })], lists), 2);
+  expect(rows[0]).toMatchObject({ 'כמות': 3, 'משקל לאבן (קראט)': 0.033, 'משקל כולל (קראט)': 0.1, 'המשקל הוזן': 'לכל הקבוצה' });
 });

@@ -40,6 +40,8 @@ export const api = {
     body.set('thumb', thumb, 'small.jpg');
     return call<{ ok: true }>(`/deals/${dealId}/photos`, { method: 'POST', body, signal: AbortSignal.timeout(90_000) }); // slow mobile networks
   },
+  orderPhotos: (dealId: string, ids: string[]) =>
+    call<{ ok: true }>(`/deals/${dealId}/photos/order`, { method: 'PUT', headers: JSON_TYPE, body: JSON.stringify(ids) }),
   deletePhoto: (id: string) => call<{ ok: true }>(`/photos/${id}`, { method: 'DELETE' }),
   trash: () => call<DeletedDeal[]>('/trash'),
   restoreDeal: (id: string) => call<{ ok: true }>(`/deals/${id}/restore`, { method: 'POST' }),

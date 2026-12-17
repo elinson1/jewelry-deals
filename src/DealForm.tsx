@@ -8,7 +8,7 @@ import { isRealDate, NEED_COST, todayInIsrael, validateDeal } from '../shared/va
 import { api, ApiError } from './api.ts';
 import { clearDraft, storedDraft, storeDraft, takeDraft } from './draft.ts';
 import { formatDate, nameOf } from './format.ts';
-import { formFromDeal, isBlank, liveTotals, newForm, newStone, toInput, totalCarats, type FormState, type MoneyText, type StoneForm } from './formState.ts';
+import { formFromDeal, isBlank, liveTotals, newForm, newStone, stoneWeightNote, toInput, type FormState, type MoneyText, type StoneForm } from './formState.ts';
 import { PhotoPicker, type FormPhoto } from './PhotoPicker.tsx';
 import { PageTitle, setLeaveGuard } from './router.tsx';
 import { Confirm, NameDialog } from './ui.tsx';
@@ -186,6 +186,10 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
     // Only photos that were removed in this form. Others may have been added meanwhile from another device.
     const removed = (deal?.photos ?? []).filter((x) => !list.some((p) => p.id === x) && stored.photos.includes(x));
     const added = list.filter((p) => p.ready && !stored.photos.includes(p.id));
+    // The server adds new photos at the end. When a different main photo was chosen, it is told the order.
+    const ids = list.map((p) => p.id);
+    const kept = [...stored.photos.filter((x) => !removed.includes(x)), ...added.map((p) => p.id)].filter((x) => ids.includes(x));
+    const reorder = kept.join() !== ids.filter((x) => kept.includes(x)).join() ? 1 : 0;
     let done = 0;
     try {
       for (const x of removed) {
@@ -197,8 +201,9 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
         await api.addPhoto(stored.id, p.id, p.ready!);
         done++;
       }
+      if (reorder) await api.orderPhotos(stored.id, ids);
     } catch (e) {
-      return { left: removed.length + added.length - done, reason: (e as Error).message };
+      return { left: removed.length + added.length + reorder - done, reason: (e as Error).message };
     }
     return null;
   }
@@ -369,8 +374,9 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
             {form.stones.map((s, i) => {
               const at = (key: string) => `stones.${i}.${key}`;
               const diamond = s.stoneTypeId === DIAMOND_ID;
-              const carats = totalCarats(s);
+              const weightNote = stoneWeightNote(s);
               const quantity = Number(s.quantity);
+              const group = quantity > 1 && s.weightFor === 'group';
               const describe = (key: 'color' | 'clarity', label: string, opts: string[]) => diamond
                 ? select(at(key), label, s[key], same(opts), (v) => setStone(i, { [key]: v }), false)
                 : (
@@ -382,7 +388,7 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
                 <div className="stone" key={s.key} role="group" aria-label={`אבן ${i + 1}`}>
                   <div className="sh">
                     <b>{quantity > 1 ? `קבוצה של ${quantity} אבנים זהות` : 'אבן אחת'}</b>
-                    <span className="sub">{carats && `משקל כולל: ${carats} קראט`}</span>
+                    <span className="sub">{weightNote}</span>
                     <button type="button" className="link" onClick={() => setStones((all) => all.toSpliced(i + 1, 0, { ...s, key: crypto.randomUUID() }))}>שכפול</button>
                     <button type="button" className="link del" onClick={() => { setStones((all) => all.toSpliced(i, 1)); addStone.current?.focus({ preventScroll: true }); }}>הסרה</button>
                   </div>
@@ -390,7 +396,12 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
                     {listSelect('stone_type', at('stoneTypeId'), 'סוג האבן', s.stoneTypeId,
                       (v) => setStone(i, { stoneTypeId: v, ...(diamond !== (v === DIAMOND_ID) && { color: '', clarity: '' }) }))}
                     {numeric(at('quantity'), 'כמות', s.quantity, (v) => setStone(i, { quantity: v }), 'numeric')}
-                    {numeric(at('weightEach'), 'משקל לאבן (קראט)', s.weightEach, (v) => setStone(i, { weightEach: v }))}
+                    {numeric(at('weight'), group ? 'משקל הקבוצה (קראט)' : 'משקל לאבן (קראט)', s.weight, (v) => setStone(i, { weight: v }), 'decimal', quantity > 1 && (
+                      <div className="seg small" role="group" aria-label={`המשקל שהוזן, אבן ${i + 1}`}>
+                        <button type="button" aria-pressed={!group} onClick={() => setStone(i, { weightFor: 'each' })}>לאבן</button>
+                        <button type="button" aria-pressed={group} onClick={() => setStone(i, { weightFor: 'group' })}>לכל הקבוצה</button>
+                      </div>
+                    ))}
                     {select(at('origin'), 'מקור האבן', s.origin, entries(STONE_ORIGINS), (v) => setStone(i, { origin: v }), true)}
                     {listSelect('shape', at('shapeId'), 'צורה', s.shapeId, (v) => setStone(i, { shapeId: v }))}
                     {describe('color', 'צבע', DIAMOND_COLORS)}

@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { GOLD_COLORS, STONE_ORIGINS, type Currency, type Deal, type Lists, type Money } from '../shared/model.ts';
+import { GOLD_COLORS, STONE_ORIGINS, stoneWeights, WEIGHT_FOR, type Currency, type Deal, type Lists, type Money } from '../shared/model.ts';
 import { totals } from '../shared/money.ts';
 import { nameOf } from './format.ts';
 
@@ -70,8 +70,10 @@ const stoneColumns = (lists: Lists): Column<StoneRow>[] => [
   { title: 'סוג תכשיט', width: 14, value: ({ deal }) => nameOf(lists, 'jewelry_type', deal.jewelryTypeId) },
   { title: 'סוג אבן', width: 14, value: ({ stone }) => nameOf(lists, 'stone_type', stone.stoneTypeId) },
   { title: 'כמות', width: 8, style: 'whole', value: ({ stone }) => stone.quantity },
-  { title: 'משקל לאבן (קראט)', width: 17, style: 'carat', value: ({ stone }) => stone.weightEach / 1000 },
-  { title: 'משקל כולל (קראט)', width: 17, style: 'carat', value: ({ stone }) => (stone.weightEach * stone.quantity) / 1000 },
+  // A group weighed together has an average weight per stone, rounded to 1/1000 carat.
+  { title: 'משקל לאבן (קראט)', width: 17, style: 'carat', value: ({ stone }) => Math.round(stoneWeights(stone).each) / 1000 },
+  { title: 'משקל כולל (קראט)', width: 17, style: 'carat', value: ({ stone }) => stoneWeights(stone).total / 1000 },
+  { title: 'המשקל הוזן', width: 13, value: ({ stone }) => (stone.quantity > 1 ? WEIGHT_FOR[stone.weightFor] : WEIGHT_FOR.each) },
   { title: 'מקור', width: 10, value: ({ stone }) => STONE_ORIGINS[stone.origin] },
   { title: 'צורה', width: 12, value: ({ stone }) => nameOf(lists, 'shape', stone.shapeId) },
   { title: 'צבע', width: 12, value: ({ stone }) => stone.color },

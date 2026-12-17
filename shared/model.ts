@@ -45,10 +45,20 @@ export const normalizeName = (name: string) => cleanName(name).toLowerCase().rep
 
 export type Lists = Record<ListKind, ListValue[]>;
 
+export const WEIGHT_FOR = { each: 'לאבן', group: 'לכל הקבוצה' } as const;
+export type WeightFor = keyof typeof WEIGHT_FOR;
+
+/** Weight of one stone and of the group, in 1/1000 carat. One stone of a group weighed together is an average, so it may have a fraction. */
+export function stoneWeights(s: Pick<StoneInput, 'quantity' | 'weight' | 'weightFor'>) {
+  return s.weightFor === 'group' ? { each: s.weight / s.quantity, total: s.weight } : { each: s.weight, total: s.weight * s.quantity };
+}
+
 export interface StoneInput {
   stoneTypeId: string;
   quantity: number;
-  weightEach: number;
+  /** In 1/1000 carat: of one stone, or of the whole group, as weightFor says. */
+  weight: number;
+  weightFor: WeightFor;
   origin: StoneOrigin;
   shapeId: string;
   color: string;

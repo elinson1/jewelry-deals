@@ -11,8 +11,8 @@ export const sampleDeal = (change: Partial<DealInput> = {}): DealInput => ({
   jewelryTypeId: 'type-ring', description: 'טבעת אירוסין', goldWeight: 420, goldKarat: 18, goldColor: 'yellow',
   hasCertificate: true, certificateNumber: 'A-1',
   stones: [
-    { stoneTypeId: DIAMOND_ID, quantity: 1, weightEach: 1000, origin: 'natural', shapeId: 'shape-round', color: 'F', clarity: 'VS1', cut: 'Excellent' },
-    { stoneTypeId: DIAMOND_ID, quantity: 4, weightEach: 50, origin: 'lab', shapeId: 'shape-round', color: 'G', clarity: '', cut: '' },
+    { stoneTypeId: DIAMOND_ID, quantity: 1, weight: 1000, weightFor: 'each', origin: 'natural', shapeId: 'shape-round', color: 'F', clarity: 'VS1', cut: 'Excellent' },
+    { stoneTypeId: DIAMOND_ID, quantity: 4, weight: 50, weightFor: 'each', origin: 'lab', shapeId: 'shape-round', color: 'G', clarity: '', cut: '' },
   ],
   ...change,
 });

@@ -1,4 +1,8 @@
-import { GOLD_COLORS, type Deal, type ListKind, type Lists } from '../shared/model.ts';
+import { DECIMALS, GOLD_COLORS, type Deal, type ListKind, type Lists } from '../shared/model.ts';
+import { toDecimalText } from '../shared/money.ts';
+
+/** Carats with at least two decimals. An average of a group is rounded to 1/1000 carat. */
+export const caratText = (thousandths: number) => toDecimalText(Math.round(thousandths), DECIMALS.carat, 2);
 
 export const formatDate = (iso: string) => iso.split('-').reverse().join('.');
 

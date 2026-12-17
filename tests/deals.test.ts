@@ -43,7 +43,7 @@ it('עסקה חדשה עם מזהה שכבר קיים לא דורסת אותו',
   expect((await s.call('GET', `/deals/${ID}`)).body.customerName).toBe('נועה לוי');
 });
 it('50 שורות אבנים נשמרות לפי הסדר', async () => {
-  const stones = Array.from({ length: 50 }, (_, i) => ({ ...sampleDeal().stones[0]!, weightEach: i + 1 }));
+  const stones = Array.from({ length: 50 }, (_, i) => ({ ...sampleDeal().stones[0]!, weight: i + 1 }));
   expect((await s.call('PUT', `/deals/${ID}`, sampleDeal({ stones }))).body.stones).toEqual(stones);
 });
 it('אתר אחר לא יכול לקרוא או לשנות', async () => {
@@ -103,4 +103,10 @@ it('הרשימות ההתחלתיות קיימות', async () => {
 });
 it('בלי ההגדרה המקומית השרת מסרב לכל בקשה', async () => {
   for (const path of ['/deals', '/lists', '/nope']) expect((await s.call('GET', path, undefined, { ...s.env, LOCAL_DEV: undefined })).status).toBe(403);
+});
+
+it('קבוצת אבנים שנשקלה יחד נשמרת כך', async () => {
+  const id = 'a1b2c3d4-0000-4000-8000-0000000000aa';
+  const stones = [{ ...sampleDeal().stones[1]!, quantity: 3, weight: 100, weightFor: 'group' as const }];
+  expect((await s.call('PUT', `/deals/${id}`, sampleDeal({ stones }))).body.stones).toEqual(stones);
 });

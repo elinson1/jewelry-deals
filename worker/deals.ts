@@ -10,7 +10,7 @@ const money = (row: Row, name: string): Money | null =>
   row[`${name}_amount`] === null ? null : { amount: row[`${name}_amount`] as number, currency: row[`${name}_currency`] as Currency };
 
 const toStone = (row: Row) => ({
-  stoneTypeId: row.stone_type_id, quantity: row.quantity, weightEach: row.weight_each, origin: row.origin,
+  stoneTypeId: row.stone_type_id, quantity: row.quantity, weight: row.weight, weightFor: row.weight_for, origin: row.origin,
   shapeId: row.shape_id, color: row.color, clarity: row.clarity, cut: row.cut,
 }) as StoneInput;
 
@@ -90,8 +90,8 @@ export async function saveDeal(db: D1Database, id: string, input: DealInput, bas
     ...(partOf ? [db.prepare('UPDATE deals SET is_part_of_larger_deal = 1 WHERE id = ?').bind(partOf)] : []),
     db.prepare('DELETE FROM stones WHERE deal_id = ?').bind(id),
     // One statement for all the stones: the free plan of D1 limits how many statements a request may run.
-    db.prepare(`INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight_each, origin, shape_id, color, clarity, cut)
-      SELECT value->>'id', ?1, key, value->>'stoneTypeId', value->>'quantity', value->>'weightEach', value->>'origin', value->>'shapeId', value->>'color', value->>'clarity', value->>'cut'
+    db.prepare(`INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight, weight_for, origin, shape_id, color, clarity, cut)
+      SELECT value->>'id', ?1, key, value->>'stoneTypeId', value->>'quantity', value->>'weight', value->>'weightFor', value->>'origin', value->>'shapeId', value->>'color', value->>'clarity', value->>'cut'
       FROM json_each(?2)`).bind(id, JSON.stringify(input.stones.map((s) => ({ ...s, id: crypto.randomUUID() })))),
   ]);
   return 'saved';

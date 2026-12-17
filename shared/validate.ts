@@ -1,5 +1,5 @@
 import {
-  cleanName, COST_PARTS, CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, STONE_ORIGINS,
+  cleanName, COST_PARTS, CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, STONE_ORIGINS, WEIGHT_FOR,
   type DealInput, type FieldErrors, type Money, type StoneInput,
 } from './model.ts';
 
@@ -85,8 +85,9 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
     if (!isObj(s)) { errors[at('stoneTypeId')] = CHOOSE; return; }
     if (typeof s.stoneTypeId !== 'string' || !s.stoneTypeId) errors[at('stoneTypeId')] = CHOOSE;
     if (!isInt(s.quantity, 1, 10_000)) errors[at('quantity')] = 'צריך להזין מספר שלם, בין 1 ל-10,000';
-    if (s.weightEach === null || s.weightEach === undefined) errors[at('weightEach')] = REQUIRED;
-    else if (!isInt(s.weightEach, 1, 1_000_000)) errors[at('weightEach')] = 'צריך להזין משקל גדול מ-0 ועד 1,000, עד 3 ספרות אחרי נקודה: 0.5 ולא 0,5';
+    if (s.weight === null || s.weight === undefined) errors[at('weight')] = REQUIRED;
+    else if (!isInt(s.weight, 1, 1_000_000)) errors[at('weight')] = 'צריך להזין משקל גדול מ-0 ועד 1,000, עד 3 ספרות אחרי נקודה: 0.5 ולא 0,5';
+    if (!has(WEIGHT_FOR, s.weightFor)) errors[at('weightFor')] = CHOOSE;
     if (!has(STONE_ORIGINS, s.origin)) errors[at('origin')] = CHOOSE;
     if (typeof s.shapeId !== 'string' || !s.shapeId) errors[at('shapeId')] = CHOOSE;
     const diamond = s.stoneTypeId === DIAMOND_ID;
@@ -128,7 +129,7 @@ export function cleanDeal(d: DealInput): DealInput {
     hasCertificate: d.hasCertificate,
     certificateNumber: d.hasCertificate ? d.certificateNumber.trim() : '',
     stones: d.stones.map((s): StoneInput => ({
-      stoneTypeId: s.stoneTypeId, quantity: s.quantity, weightEach: s.weightEach, origin: s.origin,
+      stoneTypeId: s.stoneTypeId, quantity: s.quantity, weight: s.weight, weightFor: s.quantity === 1 ? 'each' : s.weightFor, origin: s.origin,
       shapeId: s.shapeId, color: s.color.trim(), clarity: s.clarity.trim(), cut: s.cut,
     })),
   };

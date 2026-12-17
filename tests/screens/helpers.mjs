@@ -71,7 +71,7 @@ export async function fillExample(page, customer = 'נועה לוי') {
 }
 export async function fillStone(page, i, { quantity = '1', weight, origin = 'טבעי', shape = 'עגול', color, clarity }) {
   await fill(page, `stones-${i}-quantity`, quantity);
-  await fill(page, `stones-${i}-weightEach`, weight);
+  await fill(page, `stones-${i}-weight`, weight);
   await pick(page, `stones-${i}-origin`, origin);
   await pick(page, `stones-${i}-shapeId`, shape);
   if (color) await pick(page, `stones-${i}-color`, color);

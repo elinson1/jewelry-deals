@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, TRASH_DAYS, type CostPart, type Deal, type Lists } from '../shared/model.ts';
+import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, TRASH_DAYS, stoneWeights, type CostPart, type Deal, type Lists } from '../shared/model.ts';
 import { toDecimalText, totals, warnings } from '../shared/money.ts';
 import { api, ApiError } from './api.ts';
 import { prepareAnother, storedDraft } from './draft.ts';
-import { formatDate, nameOf } from './format.ts';
+import { caratText, formatDate, nameOf } from './format.ts';
 import { Gallery } from './Gallery.tsx';
 import { back, go, Link, PageTitle } from './router.tsx';
 import { Amount, Confirm, CurrencySwitch, useCurrency } from './ui.tsx';
@@ -100,18 +100,23 @@ export function DealPage({ deal, lists, justSaved, onDeleted }: DealPageProps) {
             <table className="stones-table">
               <thead><tr><th>אבן</th><th>כמות</th><th>משקל לאבן</th><th>משקל כולל</th><th>צורה</th><th>צבע</th><th>ניקיון</th><th>ליטוש</th></tr></thead>
               <tbody>
-                {deal.stones.map((s, i) => (
+                {deal.stones.map((s, i) => {
+                  const w = stoneWeights(s);
+                  // A group weighed together: the total is what was typed, one stone is an average.
+                  const average = s.weightFor === 'group' && s.quantity > 1;
+                  return (
                   <tr key={i}>
                     <td data-label="אבן">{nameOf(lists, 'stone_type', s.stoneTypeId)}, {STONE_ORIGINS[s.origin]}</td>
                     <td data-label="כמות">{s.quantity}</td>
-                    <td data-label="משקל לאבן">{toDecimalText(s.weightEach, DECIMALS.carat, 2)} קראט</td>
-                    <td data-label="משקל כולל">{toDecimalText(s.weightEach * s.quantity, DECIMALS.carat, 2)} קראט</td>
+                    <td data-label="משקל לאבן">{average && 'בערך '}{caratText(w.each)} קראט</td>
+                    <td data-label="משקל כולל">{caratText(w.total)} קראט</td>
                     <td data-label="צורה">{nameOf(lists, 'shape', s.shapeId)}</td>
                     <td data-label="צבע">{s.color || '-'}</td>
                     <td data-label="ניקיון">{s.clarity || '-'}</td>
                     <td data-label="ליטוש">{s.cut || '-'}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </section>

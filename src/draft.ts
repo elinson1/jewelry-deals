@@ -17,7 +17,13 @@ let prepared: Draft | undefined;
 export function storedDraft(): Draft | undefined {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Draft | null;
-    return d?.id && d.form && Array.isArray(d.form.stones) ? { ...d, form: { ...newForm(), ...d.form } } : undefined;
+    if (!d?.id || !d.form || !Array.isArray(d.form.stones)) return undefined;
+    // Drafts typed before a group could be weighed together kept the weight of one stone as weightEach.
+    const stones = d.form.stones.map((s) => {
+      const old = s as typeof s & { weightEach?: string };
+      return { ...s, weight: s.weight ?? old.weightEach ?? '', weightFor: s.weightFor ?? 'each' };
+    });
+    return { ...d, form: { ...newForm(), ...d.form, stones } };
   } catch {
     return undefined;
   }

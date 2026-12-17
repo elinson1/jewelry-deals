@@ -1,9 +1,11 @@
 import {
   COST_PARTS, DECIMALS, DIAMOND_ID, INVISIBLE,
-  type CostMode, type CostPart, type Currency, type Deal, type DealInput, type Money, type RateSource, type StoneInput,
+  stoneWeights, type CostMode, type CostPart, type Currency, type Deal, type DealInput, type Money, type RateSource, type StoneInput,
+  type WeightFor,
 } from '../shared/model.ts';
 import { parseDecimal, toDecimalText, totals } from '../shared/money.ts';
 import { todayInIsrael } from '../shared/validate.ts';
+import { caratText } from './format.ts';
 
 /** While typing, every number is kept as text, so nothing the user typed is lost or changed. */
 export interface MoneyText {
@@ -14,7 +16,8 @@ export interface StoneForm {
   key: string;
   stoneTypeId: string;
   quantity: string;
-  weightEach: string;
+  weight: string;
+  weightFor: WeightFor;
   origin: string;
   shapeId: string;
   color: string;
@@ -46,7 +49,7 @@ export interface FormState extends Record<CostPart, MoneyText> {
 const noMoney = (): MoneyText => ({ text: '', currency: 'ILS' });
 
 export const newStone = (): StoneForm => ({
-  key: crypto.randomUUID(), stoneTypeId: DIAMOND_ID, quantity: '1', weightEach: '', origin: '', shapeId: '', color: '', clarity: '', cut: '',
+  key: crypto.randomUUID(), stoneTypeId: DIAMOND_ID, quantity: '1', weight: '', weightFor: 'each', origin: '', shapeId: '', color: '', clarity: '', cut: '',
 });
 
 export const newForm = (): FormState => ({
@@ -66,7 +69,7 @@ export function formFromDeal(d: Deal): FormState {
     goldCost: money(d.goldCost), stonesCost: money(d.stonesCost), laborCost: money(d.laborCost), extraCost: money(d.extraCost),
     usdRate: toDecimalText(d.usdRate, DECIMALS.rate),
     goldWeight: toDecimalText(d.goldWeight, DECIMALS.gold), goldKarat: String(d.goldKarat),
-    stones: d.stones.map((s) => ({ ...s, key: crypto.randomUUID(), quantity: String(s.quantity), weightEach: toDecimalText(s.weightEach, DECIMALS.carat) })),
+    stones: d.stones.map((s) => ({ ...s, key: crypto.randomUUID(), quantity: String(s.quantity), weight: toDecimalText(s.weight, DECIMALS.carat) })),
   };
 }
 
@@ -99,7 +102,7 @@ export function toInput(f: FormState): DealInput {
     goldWeight: number(f.goldWeight, DECIMALS.gold) as number, goldKarat: Number(f.goldKarat), goldColor: f.goldColor as DealInput['goldColor'],
     hasCertificate: f.hasCertificate, certificateNumber: f.certificateNumber,
     stones: f.stones.map((s): StoneInput => ({
-      stoneTypeId: s.stoneTypeId, quantity: number(s.quantity, 0) as number, weightEach: number(s.weightEach, DECIMALS.carat) as number,
+      stoneTypeId: s.stoneTypeId, quantity: number(s.quantity, 0) as number, weight: number(s.weight, DECIMALS.carat) as number, weightFor: s.weightFor,
       origin: s.origin as StoneInput['origin'], shapeId: s.shapeId, color: s.color, clarity: s.clarity, cut: s.cut,
     })),
   };
@@ -117,7 +120,11 @@ export function liveTotals(f: FormState): { cost: number | null; profit: number 
   return { cost: t.cost, profit: hasPrice ? t.profit : null };
 }
 
-export function totalCarats(s: StoneForm): string | null {
-  const quantity = number(s.quantity, 0), weight = number(s.weightEach, DECIMALS.carat);
-  return quantity && weight ? toDecimalText(quantity * weight, DECIMALS.carat, 2) : null;
+/** The weight that was not typed: the group's total, or about how much one stone of the group weighs. */
+export function stoneWeightNote(s: StoneForm): string | null {
+  const quantity = number(s.quantity, 0), weight = number(s.weight, DECIMALS.carat);
+  if (!quantity || !weight || !Number.isInteger(quantity) || !Number.isFinite(weight)) return null;
+  const w = stoneWeights({ quantity, weight, weightFor: s.weightFor });
+  return s.weightFor === 'group' && quantity > 1 ? `בערך ${caratText(w.each)} קראט לאבן` : `משקל כולל: ${caratText(w.total)} קראט`;
 }
+

@@ -36,3 +36,17 @@ export async function deletePhoto({ DB, PHOTOS }: Env, id: string): Promise<void
   const row = await DB.prepare('DELETE FROM photos WHERE id = ? RETURNING file_key, thumb_key').bind(id).first<Row>();
   if (row) await PHOTOS.delete([row.file_key as string, row.thumb_key as string]);
 }
+
+/**
+ * Puts the deal's photos in the given order; the first one is the main photo.
+ * Photos that are not listed (added meanwhile from another device) keep their order after the listed ones.
+ */
+export async function orderPhotos({ DB }: Env, dealId: string, ids: string[]): Promise<boolean> {
+  const deal = await DB.prepare('SELECT 1 FROM deals WHERE id = ? AND deleted_at IS NULL').bind(dealId).first();
+  if (!deal) return false;
+  await DB.prepare(`UPDATE photos SET position = r.n FROM (
+      SELECT p.id, row_number() OVER (ORDER BY coalesce((SELECT key FROM json_each(?2) WHERE value = p.id), 1000 + p.position)) - 1 AS n
+      FROM photos p WHERE p.deal_id = ?1) AS r
+    WHERE photos.id = r.id`).bind(dealId, JSON.stringify(ids)).run();
+  return true;
+}

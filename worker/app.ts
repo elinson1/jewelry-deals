@@ -5,7 +5,7 @@ import { lastBackup, markBackup, readBackup } from './backup.ts';
 import { deleteDeal, getDeal, listDeals, listTrash, restoreDeal, saveDeal } from './deals.ts';
 import type { Env } from './index.ts';
 import { addListValue, changeListValue, checkListValues, getLists } from './lists.ts';
-import { addPhoto, deletePhoto, readPhoto } from './photos.ts';
+import { addPhoto, deletePhoto, orderPhotos, readPhoto } from './photos.ts';
 import { fetchRate } from './rate.ts';
 
 const NOT_FOUND = { error: 'העסקה לא נמצאה. ייתכן שהיא נמחקה.' };
@@ -111,6 +111,12 @@ export function createApp(getRate = fetchRate) {
     if (result === 'no-deal') return c.json(NOT_FOUND, 404);
     if (result === 'full') return c.json({ error: `אפשר לשמור עד ${MAX_PHOTOS} תמונות לתכשיט` }, 409);
     return c.json({ ok: true });
+  });
+
+  app.put('/deals/:id/photos/order', async (c) => {
+    const ids = await c.req.json<unknown>().catch(() => null);
+    if (!Array.isArray(ids) || ids.length > MAX_PHOTOS || !ids.every(isId) || new Set(ids).size !== ids.length) return c.json({ error: 'סדר התמונות אינו תקין' }, 400);
+    return (await orderPhotos(c.env, c.req.param('id'), ids)) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404);
   });
 
   app.get('/photos/:id', async (c) => {

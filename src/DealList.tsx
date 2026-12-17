@@ -7,6 +7,7 @@ import { download } from './download.ts';
 import { formatDate, nameOf, summary } from './format.ts';
 import { photoUrl } from './photos.ts';
 import { Link, PageTitle } from './router.tsx';
+import { TypeFilter } from './TypeFilter.tsx';
 import { Amount, CurrencySwitch, Message, useCurrency } from './ui.tsx';
 
 interface DealListProps {
@@ -34,6 +35,8 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
   const change = (part: Partial<Filter>) => onFilter({ ...filter, ...part });
   const total = all.length === 1 ? 'עסקה אחת' : `${all.length} עסקאות`;
   const [currency, setCurrency] = useCurrency();
+  const sum = deals.reduce((s, d) => { const t = totals(d, currency); return { price: s.price + t.price, cost: s.cost + t.cost }; }, { price: 0, cost: 0 });
+  const profit = sum.price - sum.cost;
   return (
     <main className="app">
       <header className="top">
@@ -52,13 +55,12 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
             )}
             <search className="filter">
               <div>
-                <label htmlFor="f-customer">שם הלקוח</label>
-                <input id="f-customer" type="search" autoComplete="off" value={filter.customer} onChange={(e) => change({ customer: e.target.value })} />
+                <label htmlFor="f-text">לקוח, תיאור או הערות</label>
+                <input id="f-text" type="search" autoComplete="off" value={filter.text} onChange={(e) => change({ text: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="f-type">סוג התכשיט</label>
-                <input id="f-type" type="search" autoComplete="off" list="f-types" value={filter.type} onChange={(e) => change({ type: e.target.value })} />
-                <datalist id="f-types">{lists.jewelry_type.map((v) => <option key={v.id} value={v.name} />)}</datalist>
+                <TypeFilter types={lists.jewelry_type} deals={all} value={filter.types} onChange={(types) => change({ types })} />
               </div>
               <div>
                 <label htmlFor="f-from">מתאריך</label>
@@ -80,6 +82,13 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
                 <CurrencySwitch value={currency} onChange={setCurrency} />
               </div>
             </div>
+            {deals.length > 0 && (
+              <dl className="sums" aria-label={filtered ? 'סיכום העסקאות שנמצאו' : 'סיכום כל העסקאות'}>
+                <div><dt>סה"כ מחיר</dt><dd><Amount value={sum.price} currency={currency} /></dd></div>
+                <div><dt>סה"כ עלות</dt><dd><Amount value={sum.cost} currency={currency} /></dd></div>
+                <div className={profit < 0 ? 'loss' : 'profit'}><dt>{profit < 0 ? 'סה"כ הפסד' : 'סה"כ רווח'}</dt><dd><Amount value={profit} currency={currency} /></dd></div>
+              </dl>
+            )}
             {exportError && <p className="err" role="alert" style={{ marginBottom: 10 }}>{exportError}</p>}
             {deals.length === 0 ? <Message>לא נמצאו עסקאות שמתאימות לחיפוש.</Message> : <div className="list">
               <div className="row head" aria-hidden="true">
