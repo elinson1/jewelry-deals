@@ -8,7 +8,7 @@ export interface Money {
   currency: Currency;
 }
 
-export const DECIMALS = { money: 2, gold: 2, carat: 3, rate: 4 } as const;
+export const DECIMALS = { money: 2, gold: 2, carat: 3, rate: 4, percent: 2 } as const;
 
 export const GOLD_KARATS = [9, 14, 18, 21, 22, 24] as const;
 export const GOLD_COLORS = { yellow: 'צהוב', white: 'לבן', red: 'אדום', mixed: 'משולב' } as const;
@@ -25,7 +25,7 @@ export type RateSource = 'boi' | 'manual';
 /** Fixed list value: the color and clarity options depend on it. */
 export const DIAMOND_ID = 'stone-diamond';
 
-export const LIST_KINDS = ['jewelry_type', 'stone_type', 'shape'] as const;
+export const LIST_KINDS = ['jewelry_type', 'stone_type', 'shape', 'certificate_type'] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
 export interface ListValue {
   id: string;
@@ -33,7 +33,7 @@ export interface ListValue {
   isHidden: boolean;
   isSystem: boolean;
 }
-export const LIST_NAMES: Record<ListKind, string> = { jewelry_type: 'סוג תכשיט', stone_type: 'סוג אבן', shape: 'צורה' };
+export const LIST_NAMES: Record<ListKind, string> = { jewelry_type: 'סוג תכשיט', stone_type: 'סוג אבן', shape: 'צורה', certificate_type: 'סוג תעודה' };
 export const MAX_LIST_NAME = 50;
 
 /** Characters that cannot be seen, such as the direction marks that come along when text is copied from chat apps. */
@@ -53,6 +53,20 @@ export function stoneWeights(s: Pick<StoneInput, 'quantity' | 'weight' | 'weight
   return s.weightFor === 'group' ? { each: s.weight / s.quantity, total: s.weight } : { each: s.weight, total: s.weight * s.quantity };
 }
 
+/** Totals per stone type, in 1/1000 carat, in the order the types first appear. Shapes are not separated. */
+export function weightsByType(stones: Pick<StoneInput, 'stoneTypeId' | 'quantity' | 'weight' | 'weightFor'>[]): { stoneTypeId: string; total: number }[] {
+  const sums = new Map<string, number>();
+  for (const s of stones) sums.set(s.stoneTypeId, (sums.get(s.stoneTypeId) ?? 0) + stoneWeights(s).total);
+  return [...sums].map(([stoneTypeId, total]) => ({ stoneTypeId, total }));
+}
+
+export const GOLD_COST_BASIS = { total: 'עלות כוללת', per_gram: 'לגרם' } as const;
+export type GoldCostBasis = keyof typeof GOLD_COST_BASIS;
+export const STONE_COST_BASIS = { total: 'לקבוצה', per_carat: 'לקראט' } as const;
+export type StoneCostBasis = keyof typeof STONE_COST_BASIS;
+export const REFERRAL_BASIS = { amount: 'סכום', percent: 'אחוז מהמחיר' } as const;
+export type ReferralBasis = keyof typeof REFERRAL_BASIS;
+
 export interface StoneInput {
   stoneTypeId: string;
   quantity: number;
@@ -64,12 +78,16 @@ export interface StoneInput {
   color: string;
   clarity: string;
   cut: string;
+  /** Only in the breakdown mode. Of the whole group, or of one carat, as costBasis says. */
+  cost: Money | null;
+  costBasis: StoneCostBasis;
+  hasCertificate: boolean;
+  /** Empty when no type was chosen. */
+  certificateTypeId: string;
+  certificateNumber: string;
 }
 
-export const COST_PARTS = ['goldCost', 'stonesCost', 'laborCost', 'extraCost'] as const;
-export type CostPart = (typeof COST_PARTS)[number];
-
-export interface DealInput extends Record<CostPart, Money | null> {
+export interface DealInput {
   dealDate: string;
   customerName: string;
   notes: string;
@@ -77,7 +95,18 @@ export interface DealInput extends Record<CostPart, Money | null> {
   price: Money;
   costMode: CostMode;
   totalCost: Money | null;
+  /** The breakdown mode. Stones are priced in each group. */
+  goldCost: Money | null;
+  /** Of all the gold, or of one gram, as goldCostBasis says. */
+  goldCostBasis: GoldCostBasis;
+  extraCost: Money | null;
   extraCostDetails: string;
+  /** Paid to whoever brought the customer, in both modes: an amount, or a percent of the price. */
+  referralBasis: ReferralBasis;
+  referralCost: Money | null;
+  /** x 100, so 1050 is 10.5%. */
+  referralPercent: number | null;
+  referrerName: string;
   usdRate: number;
   /** Publication date of the Bank of Israel rate; null when typed by hand. */
   usdRateDate: string | null;
@@ -88,6 +117,8 @@ export interface DealInput extends Record<CostPart, Money | null> {
   goldKarat: number;
   goldColor: GoldColor;
   hasCertificate: boolean;
+  /** Empty when no type was chosen. */
+  certificateTypeId: string;
   certificateNumber: string;
   stones: StoneInput[];
 }
@@ -107,11 +138,14 @@ export interface DeletedDeal extends Deal {
   deletedAt: string;
 }
 
+export const BACKUP_TABLES = ['list_values', 'certificate_types', 'deals', 'stones', 'photos'] as const; // each refers only to earlier ones
+export type BackupTable = (typeof BACKUP_TABLES)[number];
 /** The content of data.json in a backup file: the tables exactly as they are stored. */
 export interface Backup {
-  format: 1;
+  /** 1: before certificate types and the cost changes of 2026-12-23. Restoring it upgrades the rows. */
+  format: 1 | 2;
   createdAt: string;
-  tables: Record<'list_values' | 'deals' | 'stones' | 'photos', Record<string, string | number | null>[]>;
+  tables: Record<BackupTable, Record<string, string | number | null>[]>;
 }
 export const BACKUP_DAYS = 30;
 

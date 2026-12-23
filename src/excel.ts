@@ -1,9 +1,12 @@
 import { strToU8, zipSync } from 'fflate';
-import { GOLD_COLORS, STONE_ORIGINS, stoneWeights, WEIGHT_FOR, type Currency, type Deal, type Lists, type Money } from '../shared/model.ts';
-import { totals } from '../shared/money.ts';
-import { nameOf } from './format.ts';
+import {
+  GOLD_COLORS, GOLD_COST_BASIS, REFERRAL_BASIS, STONE_COST_BASIS, STONE_ORIGINS, stoneWeights, weightsByType, WEIGHT_FOR,
+  type Currency, type Deal, type Lists, type Money,
+} from '../shared/model.ts';
+import { costParts, margin, totals } from '../shared/money.ts';
+import { caratText, nameOf } from './format.ts';
 
-type Style = 'text' | 'head' | 'date' | 'money' | 'rate' | 'gold' | 'carat' | 'whole';
+type Style = 'text' | 'head' | 'date' | 'money' | 'rate' | 'gold' | 'carat' | 'whole' | 'percent';
 type Value = string | number | null;
 interface Column<T> {
   title: string;
@@ -13,9 +16,9 @@ interface Column<T> {
 }
 
 // The position of each style here is its number in the file.
-const STYLES: Style[] = ['text', 'head', 'date', 'money', 'rate', 'gold', 'carat', 'whole'];
+const STYLES: Style[] = ['text', 'head', 'date', 'money', 'rate', 'gold', 'carat', 'whole', 'percent'];
 const FORMATS: Partial<Record<Style, string>> = {
-  date: 'dd/mm/yyyy', money: '#,##0.00;[Red]-#,##0.00', rate: '0.0000', gold: '0.00', carat: '0.000', whole: '0',
+  date: 'dd/mm/yyyy', money: '#,##0.00;[Red]-#,##0.00', rate: '0.0000', gold: '0.00', carat: '0.000', whole: '0', percent: '0.0%;[Red]-0.0%',
 };
 
 const dateValue = (iso: string | null) => (iso ? Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000) : null);
@@ -40,14 +43,22 @@ const dealColumns = (lists: Lists): Column<Deal>[] => [
   { title: 'סוג תכשיט', width: 14, value: (d) => nameOf(lists, 'jewelry_type', d.jewelryTypeId) },
   ...summary('ILS'),
   ...summary('USD'),
+  // Profit out of the price: the same in both currencies.
+  { title: 'שיעור רווח', width: 11, style: 'percent', value: (d) => margin(totals(d, 'ILS')) },
   ...amount('מחיר ששולם', (d) => d.price),
   { title: 'אופן הזנת העלות', width: 16, value: (d) => (d.costMode === 'total' ? 'סכום כולל' : 'פירוט') },
   ...amount('עלות כוללת שהוזנה', (d) => d.totalCost),
-  ...amount('עלות הזהב', (d) => d.goldCost),
-  ...amount('עלות האבנים', (d) => d.stonesCost),
-  ...amount('עלות העבודה', (d) => d.laborCost),
+  ...amount('עלות הזהב שהוזנה', (d) => d.goldCost),
+  { title: 'עלות הזהב הוזנה', width: 15, value: (d) => d.goldCost && GOLD_COST_BASIS[d.goldCostBasis] },
+  { title: 'עלות הזהב בשקלים', width: 16, style: 'money', value: (d) => (d.goldCost ? costParts(d, 'ILS').gold / 100 : null) },
+  { title: 'עלות האבנים בשקלים', width: 17, style: 'money', value: (d) => (d.stones.some((s) => s.cost) ? costParts(d, 'ILS').stones / 100 : null) },
   ...amount('עלויות נוספות', (d) => d.extraCost),
   { title: 'פירוט עלויות נוספות', width: 24, value: (d) => d.extraCostDetails },
+  { title: 'מי שהביא את הלקוח', width: 20, value: (d) => d.referrerName },
+  { title: 'העלות למפנה הוזנה', width: 16, value: (d) => (d.referralCost || d.referralPercent !== null ? REFERRAL_BASIS[d.referralBasis] : null) },
+  ...amount('עלות למפנה שהוזנה', (d) => d.referralCost),
+  { title: 'אחוז למפנה', width: 11, style: 'percent', value: (d) => (d.referralPercent === null ? null : d.referralPercent / 10_000) },
+  { title: 'עלות למפנה בשקלים', width: 16, style: 'money', value: (d) => (d.referralCost || d.referralPercent !== null ? costParts(d, 'ILS').referral / 100 : null) },
   { title: 'שער יציג', width: 10, style: 'rate', value: (d) => d.usdRate / 10_000 },
   { title: 'תאריך השער', width: 12, style: 'date', value: (d) => dateValue(d.usdRateDate) },
   { title: 'מקור השער', width: 13, value: (d) => (d.usdRateSource === 'boi' ? 'בנק ישראל' : 'ידני') },
@@ -55,7 +66,9 @@ const dealColumns = (lists: Lists): Column<Deal>[] => [
   { title: 'קראט זהב', width: 10, style: 'whole', value: (d) => d.goldKarat },
   { title: 'צבע זהב', width: 10, value: (d) => GOLD_COLORS[d.goldColor] },
   { title: 'תעודה', width: 8, value: (d) => (d.hasCertificate ? 'כן' : 'לא') },
+  { title: 'סוג תעודה', width: 11, value: (d) => nameOf(lists, 'certificate_type', d.certificateTypeId) },
   { title: 'מספר תעודה', width: 16, value: (d) => d.certificateNumber },
+  { title: 'משקל אבנים לפי סוג', width: 30, value: (d) => weightsByType(d.stones).map((w) => `${nameOf(lists, 'stone_type', w.stoneTypeId)} ${caratText(w.total)} קראט`).join(', ') },
   { title: 'חלק מעסקה עם כמה תכשיטים', width: 25, value: (d) => (d.isPartOfLargerDeal ? 'כן' : 'לא') },
   { title: 'תיאור', width: 36, value: (d) => d.description },
   { title: 'הערות', width: 36, value: (d) => d.notes },
@@ -79,6 +92,13 @@ const stoneColumns = (lists: Lists): Column<StoneRow>[] => [
   { title: 'צבע', width: 12, value: ({ stone }) => stone.color },
   { title: 'ניקיון', width: 12, value: ({ stone }) => stone.clarity },
   { title: 'ליטוש', width: 12, value: ({ stone }) => stone.cut },
+  { title: 'עלות שהוזנה', width: 13, style: 'money', value: ({ stone }) => stone.cost && stone.cost.amount / 100 },
+  { title: 'מטבע - עלות שהוזנה', width: 12, value: ({ stone }) => stone.cost && CURRENCY[stone.cost.currency] },
+  { title: 'העלות הוזנה', width: 12, value: ({ stone }) => stone.cost && STONE_COST_BASIS[stone.costBasis] },
+  { title: 'עלות הקבוצה בשקלים', width: 17, style: 'money', value: ({ deal, stone }) => (stone.cost ? costParts(deal, 'ILS').stoneGroups[deal.stones.indexOf(stone)]! / 100 : null) },
+  { title: 'תעודה', width: 8, value: ({ stone }) => (stone.hasCertificate ? 'כן' : 'לא') },
+  { title: 'סוג תעודה', width: 11, value: ({ stone }) => nameOf(lists, 'certificate_type', stone.certificateTypeId) },
+  { title: 'מספר תעודה', width: 16, value: ({ stone }) => stone.certificateNumber },
   { title: 'מזהה עסקה', width: 38, value: ({ deal }) => deal.id },
 ];
 

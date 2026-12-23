@@ -4,13 +4,13 @@ import type { Deal, Lists } from '../shared/model.ts';
 import { sampleDeal } from './sample.ts';
 
 const type = (id: string, name: string) => ({ id, name, isHidden: false, isSystem: false });
-const lists: Lists = { jewelry_type: [type('r', 'טבעת'), type('w', 'טבעת נישואין'), type('e', 'עגילים')], stone_type: [], shape: [] };
+const lists: Lists = { jewelry_type: [type('r', 'טבעת'), type('w', 'טבעת נישואין'), type('e', 'עגילים')], stone_type: [], shape: [], certificate_type: [] };
 const deals = [
   ['1', 'נועה כהן', 'r', '2026-12-10', 'סוליטר קלאסי', ''],
   ['2', 'Dana Cohen', 'w', '2026-11-30', '', 'ביקשה אריזת מתנה'],
   ['3', 'משה כהן', 'e', '2026-12-01', 'עגילי טיפה', 'לבדוק סגירה'],
   ['4', 'יעל לוי', 'r', '2026-12-31', 'טבעת עם סוליטר', ''],
-].map(([id, customerName, jewelryTypeId, dealDate, description, notes]) => ({ ...sampleDeal({ customerName, jewelryTypeId, dealDate, description, notes }), id })) as Deal[];
+].map(([id, customerName, jewelryTypeId, dealDate, description, notes]) => ({ ...sampleDeal({ customerName, jewelryTypeId, dealDate, description, notes, referrerName: id === '3' ? 'רינה גולד' : '' }), id })) as Deal[];
 const ids = (f: Partial<Filter>) => filterDeals(deals, lists, { ...NO_FILTER, ...f }).map((d) => d.id).join('');
 
 it.each<[string, Partial<Filter>, string]>([
@@ -21,6 +21,7 @@ it.each<[string, Partial<Filter>, string]>([
   ['מילים בסדר אחר', { text: 'כהן נועה' }, '1'],
   ['בתיאור', { text: 'סוליטר' }, '14'],
   ['בהערות', { text: 'אריזת' }, '2'],
+  ['בשם מי שהביא את הלקוח', { text: 'רינה' }, '3'],
   ['מילה בשם ומילה בתיאור', { text: 'משה טיפה' }, '3'],
   ['כל המילים צריכות להופיע', { text: 'נועה טיפה' }, ''],
   ['סוג אחד, מדויק', { types: ['r'] }, '14'],

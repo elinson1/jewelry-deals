@@ -26,7 +26,8 @@ it('עדכון מחליף את הפרטים והאבנים ושומר את מו�
   const change = sampleDeal({ customerName: 'דניאל כהן', costMode: 'total', totalCost: { amount: 5, currency: 'ILS' }, stones: sampleDeal().stones.slice(1) });
   const { body } = await s.call('PUT', `/deals/${ID}?base=${first.updatedAt}`, change);
   expect(body).toMatchObject({ customerName: 'דניאל כהן', goldCost: null, totalCost: { amount: 5, currency: 'ILS' }, createdAt: first.createdAt });
-  expect(body.stones).toEqual(sampleDeal().stones.slice(1));
+  // In the total mode the stone groups have no cost of their own.
+  expect(body.stones).toEqual(sampleDeal().stones.slice(1).map((st) => ({ ...st, cost: null, costBasis: 'total' })));
 });
 it('עריכה מגרסה ישנה לא דורסת שינוי ממכשיר אחר', async () => {
   const first = (await s.call('PUT', `/deals/${ID}`, sampleDeal())).body;

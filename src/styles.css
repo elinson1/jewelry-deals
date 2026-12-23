@@ -138,7 +138,22 @@ a.row:focus-visible { outline-offset: -4px; }
 .values .n { flex: 1; overflow-wrap: anywhere; }
 .values .off { color: var(--soft); }
 .settings .sec h3 { font-size: 16px; font-weight: 700; margin: 18px 0 4px; }
-.settings .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; }
+.settings .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 32px; }
+/* Total weight of each stone type, and parts of the cost that are calculated and not typed. */
+.weights { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -4px 0 14px; padding: 8px 12px; background: var(--bg); border-radius: 7px; font-weight: 500; }
+.lbl { display: block; font-weight: 500; font-size: 15px; margin-bottom: 5px; }
+.calc { min-height: 44px; display: flex; align-items: center; margin: 0; font-weight: 700; }
+.hint .seg.small { margin-inline-end: 10px; vertical-align: middle; }
+.sub-h { font-size: 16px; font-weight: 700; margin: 22px 0 8px; }
+.money .unit { display: flex; align-items: center; justify-content: center; border: 1px solid var(--field); border-inline-start: 0; border-start-end-radius: 7px; border-end-end-radius: 7px; background: var(--bg); }
+.pct { display: block; font-size: 14px; font-weight: 500; }
+.sums .pct { display: inline; }
+.system { display: flex; align-items: center; gap: 10px 20px; flex-wrap: wrap; }
+/* A finger needs a bigger target than the text of a link. The padding grows the target without moving the text around it. */
+@media (pointer: coarse) {
+  .link.small { padding-block: 12px; margin-block: -12px; }
+  .link { padding-inline: 6px; margin-inline: -2px; }
+}
 .pickers { display: flex; gap: 10px; flex-wrap: wrap; }
 @media not (pointer: coarse) { .btn.touch { display: none; } }
 .gallery { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
@@ -155,6 +170,7 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 
 @media (max-width: 900px) {
   .filter { grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .settings .cols { grid-template-columns: 1fr 1fr; }
   .row { grid-template-columns: 64px 1.2fr 1fr 80px repeat(3, minmax(min-content, 84px)); gap: 0 12px; padding: 12px; font-size: 15px; }
   .row .ph { width: 64px; height: 64px; }
 }
@@ -185,6 +201,7 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
   .photos img, .gallery img { width: 100%; height: auto; aspect-ratio: 1; }
   .gallery button { width: calc((100% - 20px) / 3); }
   .settings .cols { grid-template-columns: 1fr; }
+  .row .m .pct { display: inline; margin-inline-start: 6px; }
   dialog.large .acts { gap: 8px; }
   dialog.large .btn { padding-inline: 12px; }
   .sh b { flex: 1; }

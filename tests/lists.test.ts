@@ -53,3 +53,22 @@ it('בקשות לא תקינות נדחות', async () => {
   expect((await s.call('PATCH', '/lists/shape/type-ring', { name: 'א' })).status).toBe(404);
   expect((await s.call('PATCH', '/lists/shape/shape-oval', { isHidden: 'כן' })).status).toBe(400);
 });
+it('סוגי תעודה: רשימה כמו האחרות, ונבדקים בשמירת עסקה', async () => {
+  const certificates = async () => (await s.call('GET', '/lists')).body.certificate_type as { id: string; name: string; isHidden: boolean }[];
+  expect((await certificates()).map((v) => v.name)).toEqual(['GIA', 'IGI', 'HRD', 'GRS']);
+  const { id } = (await s.call('POST', '/lists/certificate_type', { name: 'AGL' })).body;
+  expect((await s.call('POST', '/lists/certificate_type', { name: 'agl' })).body.id).toBe(id);
+  expect((await s.call('PATCH', `/lists/certificate_type/${id}`, { name: 'AGL Lab' })).status).toBe(200);
+  expect((await s.call('PATCH', `/lists/certificate_type/${id}`, { isHidden: true })).status).toBe(200);
+  expect((await certificates()).find((v) => v.id === id)).toMatchObject({ name: 'AGL Lab', isHidden: true });
+  // Kept apart from the other lists, which may have a value with the same name.
+  expect((await s.call('POST', '/lists/jewelry_type', { name: 'GIA' })).body.id).not.toBe('cert-gia');
+
+  const ID = 'a1b2c3d4-0000-4000-8000-0000000000c1';
+  const stone = { ...sampleDeal().stones[0]!, hasCertificate: true, certificateTypeId: id, certificateNumber: '77' };
+  const saved = await s.call('PUT', `/deals/${ID}`, sampleDeal({ certificateTypeId: 'cert-igi', stones: [stone] }));
+  expect(saved.status).toBe(200);
+  expect(saved.body).toMatchObject({ certificateTypeId: 'cert-igi', stones: [{ certificateTypeId: id, certificateNumber: '77' }] });
+  const bad = await s.call('PUT', '/deals/a1b2c3d4-0000-4000-8000-0000000000c2', sampleDeal({ certificateTypeId: 'cert-none', stones: [{ ...stone, certificateTypeId: 'type-ring' }] }));
+  expect([bad.status, Object.keys(bad.body.fields)]).toEqual([422, ['certificateTypeId', 'stones.0.certificateTypeId']]);
+});

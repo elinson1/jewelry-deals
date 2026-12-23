@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  COST_PARTS, CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, LIST_NAMES, STONE_ORIGINS,
+  CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_COST_BASIS, GOLD_KARATS, LIST_NAMES, REFERRAL_BASIS, STONE_COST_BASIS, STONE_ORIGINS,
   type Deal, type FieldErrors, type ListKind, type Lists,
 } from '../shared/model.ts';
-import { formatMoney, parseDecimal, toDecimalText, warnings } from '../shared/money.ts';
+import { formatMoney, formatPercent, margin, parseDecimal, toDecimalText, warnings } from '../shared/money.ts';
 import { isRealDate, NEED_COST, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { api, ApiError } from './api.ts';
-import { clearDraft, storedDraft, storeDraft, takeDraft } from './draft.ts';
-import { formatDate, nameOf } from './format.ts';
-import { formFromDeal, isBlank, liveTotals, newForm, newStone, stoneWeightNote, toInput, type FormState, type MoneyText, type StoneForm } from './formState.ts';
+import { clearDraft, hasDraft, openDraft, startEmpty, storedDrafts, storeDraft, takeDraft } from './draft.ts';
+import { caratText, formatDate, nameOf } from './format.ts';
+import {
+  formFromDeal, isBlank, liveTotals, liveWeights, newForm, newStone, stoneWeightNote, toInput, type FormState, type MoneyText, type StoneForm,
+} from './formState.ts';
 import { PhotoPicker, type FormPhoto } from './PhotoPicker.tsx';
 import { PageTitle, setLeaveGuard } from './router.tsx';
 import { Confirm, NameDialog } from './ui.tsx';
@@ -90,16 +92,21 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
     setDirty(true);
     // Some errors are about several fields together, or about fields that this change hides.
     const related: string[] = Object.keys(change);
-    if ('costMode' in change) related.push('totalCost', 'extraCostDetails', ...COST_PARTS);
+    if ('costMode' in change) related.push('totalCost', 'extraCostDetails', 'goldCost', 'extraCost', ...form.stones.map((_, i) => `stones.${i}.cost`));
     if ('extraCost' in change) related.push('extraCostDetails');
-    if ('hasCertificate' in change) related.push('certificateNumber');
-    if (errors.goldCost === NEED_COST && COST_PARTS.some((p) => p in change)) related.push('goldCost');
+    if ('referralBasis' in change) related.push('referralCost', 'referralPercent');
+    if ('hasCertificate' in change) related.push('certificateNumber', 'certificateTypeId');
+    if (errors.goldCost === NEED_COST && ('goldCost' in change || 'extraCost' in change)) related.push('goldCost');
     clearErrors(related);
   };
   const setStone = (i: number, change: Partial<StoneForm>) => {
     setForm((f) => ({ ...f, stones: f.stones.map((s, n) => (n === i ? { ...s, ...change } : s)) }));
     setDirty(true);
-    clearErrors(Object.keys(change).map((k) => `stones.${i}.${k}`));
+    const related = Object.keys(change).map((k) => `stones.${i}.${k}`);
+    if ('costBasis' in change) related.push(`stones.${i}.cost`);
+    if ('hasCertificate' in change) related.push(`stones.${i}.certificateNumber`, `stones.${i}.certificateTypeId`);
+    if (errors.goldCost === NEED_COST && 'cost' in change) related.push('goldCost');
+    clearErrors(related);
   };
   const setStones = (change: (stones: StoneForm[]) => StoneForm[]) => {
     setForm((f) => ({ ...f, stones: change(f.stones) }));
@@ -153,8 +160,8 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
 
   // A new deal is kept as a draft, so leaving loses something only in these cases.
   const atRisk = !!saving || preparing || (dirty && (!!deal || photosLeft || draftFailed || photos.some((p) => p.ready)));
-  /** Only one draft is kept, so a new deal typed in another tab may have taken its place. */
-  const losesWork = () => !left.current && (atRisk || (!deal && dirty && !isBlank(form) && storedDraft()?.id !== id));
+  /** A draft that was not stored, for example because the browser refused, is lost when leaving. */
+  const losesWork = () => !left.current && (atRisk || (!deal && dirty && !isBlank(form) && !hasDraft(id)));
   const ask = () => { if (!saving) setLeaving(true); };
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (losesWork()) e.preventDefault(); };
@@ -251,12 +258,19 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
   }
 
   const options = (kind: ListKind, current: string): Option[] => lists[kind].filter((v) => !v.isHidden || v.id === current).map((v) => [v.id, v.name]);
-  const listSelect = (kind: ListKind, path: string, label: string, value: string, choose: (id: string) => void) =>
-    select(path, label, value, [...options(kind, value), [ADD, '+ הוספת חדש']], (v) => (v === ADD ? setAdding({ kind, choose }) : choose(v)), true);
-  const select = (path: string, label: string, value: string, opts: Option[], onChange: (v: string) => void, required: boolean, className = 's3 half') => (
+  const listSelect = (kind: ListKind, path: string, label: string, value: string, choose: (id: string) => void, required = true, className?: string) =>
+    select(path, label, value, [...options(kind, value), [ADD, '+ הוספת חדש']], (v) => (v === ADD ? setAdding({ kind, choose }) : choose(v)), required, className, true);
+  /** In a closed list the arrow keys change the value at once, so moving down with them must stop before "+ הוספת חדש".
+   *  It still opens when chosen from the open list, with the mouse, a finger, or Alt+Down and Enter. */
+  const keepOffAdd = (e: React.KeyboardEvent<HTMLSelectElement>) => {
+    const list = e.currentTarget, last = list.options.length - 1;
+    const next = e.key === 'End' || e.key === 'PageDown' ? last : (e.key === 'ArrowDown' || e.key === 'ArrowRight') && !e.altKey ? list.selectedIndex + 1 : -1;
+    if (next >= last) e.preventDefault();
+  };
+  const select = (path: string, label: string, value: string, opts: Option[], onChange: (v: string) => void, required: boolean, className = 's3 half', grows = false) => (
     <Field {...{ path, label, required, className, errors }}>
       {(p) => (
-        <select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
+        <select {...p} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={grows ? keepOffAdd : undefined}>
           <option value="">{required ? 'בחירה' : ''}</option>
           {opts.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
         </select>
@@ -268,22 +282,42 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
       {(p) => <input {...p} className="n" inputMode={mode} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />}
     </Field>
   );
-  const money = (path: 'price' | 'totalCost' | 'goldCost' | 'stonesCost' | 'laborCost' | 'extraCost', label: string, required = false, hint?: string) => {
-    const value: MoneyText = form[path];
-    return (
-      <Field {...{ path, label, required, hint, errors }}>
-        {(p) => (
-          <div className="money">
-            <input {...p} className="n" inputMode="decimal" autoComplete="off" value={value.text} onChange={(e) => set({ [path]: { ...value, text: e.target.value } })} />
-            <select aria-label={`מטבע: ${label}`} value={value.currency} onChange={(e) => set({ [path]: { ...value, currency: e.target.value as MoneyText['currency'] } })}>
-              <option value="ILS">₪</option>
-              <option value="USD">$</option>
-            </select>
-          </div>
-        )}
-      </Field>
-    );
-  };
+  const moneyField = (path: string, label: string, value: MoneyText, onChange: (m: MoneyText) => void, required = false, hint?: ReactNode, className?: string) => (
+    <Field {...{ path, label, required, hint, errors, className }}>
+      {(p) => (
+        <div className="money">
+          <input {...p} className="n" inputMode="decimal" autoComplete="off" value={value.text} onChange={(e) => onChange({ ...value, text: e.target.value })} />
+          <select aria-label={`מטבע: ${label}`} value={value.currency} onChange={(e) => onChange({ ...value, currency: e.target.value as MoneyText['currency'] })}>
+            <option value="ILS">₪</option>
+            <option value="USD">$</option>
+          </select>
+        </div>
+      )}
+    </Field>
+  );
+  const money = (path: 'price' | 'totalCost' | 'goldCost' | 'extraCost' | 'referralCost', label: string, required = false, hint?: ReactNode, className?: string) =>
+    moneyField(path, label, form[path], (m) => set({ [path]: m }), required, hint, className);
+  /** Two or three buttons, one of them pressed: how a value is entered. */
+  const choice = <T extends string>(label: string, value: T, labels: Record<T, string>, onChange: (v: T) => void, small = true) => (
+    <div className={`seg${small ? ' small' : ''}`} role="group" aria-label={label}>
+      {(Object.entries(labels) as [T, string][]).map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>)}
+    </div>
+  );
+  /** A checkbox, and when it is checked, the certificate type and number. Used for the item and for each stone group. */
+  const certificate = (at: (key: string) => string, c: { hasCertificate: boolean; certificateTypeId: string; certificateNumber: string }, change: (c: Partial<FormState & StoneForm>) => void, label: string) => (
+    <>
+      <label className="chk s4" style={{ alignSelf: c.hasCertificate ? 'center' : 'end' }}>
+        <input type="checkbox" checked={c.hasCertificate} onChange={(e) => change({ hasCertificate: e.target.checked })} />
+        {label}
+      </label>
+      {c.hasCertificate && listSelect('certificate_type', at('certificateTypeId'), 'סוג התעודה', c.certificateTypeId, (v) => change({ certificateTypeId: v }), false, 's4')}
+      {c.hasCertificate && (
+        <Field path={at('certificateNumber')} label="מספר תעודה" className="s4" errors={errors}>
+          {(p) => <input {...p} autoComplete="off" value={c.certificateNumber} onChange={(e) => change({ certificateNumber: e.target.value })} />}
+        </Field>
+      )}
+    </>
+  );
   const longText = (path: 'notes' | 'description', label: string) => (
     <Field {...{ path, label, errors }} className="s12">
       {(p) => <textarea {...p} value={form[path]} onChange={(e) => set({ [path]: e.target.value })} />}
@@ -305,12 +339,17 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
     : form.usdRateDate ? `בנק ישראל, ${formatDate(form.usdRateDate)}` : null;
   const live = liveTotals(form);
   const alerts = warnings(toInput(form), live.profit);
-  if (form.costMode === 'total' && COST_PARTS.some((p) => form[p].text.trim())) alerts.push('הפירוט שהוזן לא יישמר, אלא רק הסכום הכולל. כדי לשמור אותו צריך לחזור ל"פירוט".');
+  const breakdownTyped = [form.goldCost, form.extraCost, ...form.stones.map((s) => s.cost)].some((m) => m.text.trim());
+  if (form.costMode === 'total' && breakdownTyped) alerts.push('הפירוט שהוזן לא יישמר, אלא רק הסכום הכולל. כדי לשמור אותו צריך לחזור ל"פירוט".');
   if (form.costMode === 'breakdown' && form.totalCost.text.trim()) alerts.push('הסכום הכולל שהוזן לא יישמר, אלא רק הפירוט.');
   const hasExtra = !!form.extraCost.text.trim() && toInput(form).extraCost?.amount !== 0;
   const problems = Object.keys(errors).length;
   const message = saveError || (problems === 1 ? 'יש שדה אחד שצריך לתקן' : problems ? `יש ${problems} שדות שצריך לתקן` : '');
   const oldDate = draft && !draft.partOf && form.dealDate === draft.form.dealDate && form.dealDate !== todayInIsrael();
+  const otherDrafts = deal ? [] : storedDrafts().filter((x) => x.id !== id);
+  const weights = liveWeights(form);
+  const ils = (v: number | null | undefined) => (v === null || v === undefined ? '-' : formatMoney(v, 'ILS'));
+  const breakdown = form.costMode === 'breakdown';
 
   return (
     <main className="app">
@@ -324,6 +363,19 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
             {draft.partOf ? `תכשיט נוסף מאותה עסקה. הלקוח, התאריך והשער מולאו.` : 'הוחזרו הפרטים שהוקלדו ולא נשמרו. תמונות צריך לבחור שוב.'}{' '}
             {oldDate && isRealDate(form.dealDate) && <b>תאריך העסקה בטיוטה: {formatDate(form.dealDate)}. </b>}
             <button type="button" className="link small" onClick={() => setRestarting(true)}>התחלה מחדש</button>
+          </div>
+        )}
+        {otherDrafts.length > 0 && (
+          <div className="note draft" role="status">
+            {otherDrafts.length === 1 ? 'יש עוד טיוטה שלא נשמרה:' : `יש עוד ${otherDrafts.length} טיוטות שלא נשמרו:`}{' '}
+            {otherDrafts.map((x, i) => (
+              <span key={x.id}>
+                {i > 0 && ', '}
+                <button type="button" className="link small" onClick={() => { openDraft(x.id); onRestart?.(); }}>
+                  {x.form.customerName.trim() || 'ללא שם לקוח'}{x.at && `, ${formatDate(x.at.slice(0, 10))}`}
+                </button>
+              </span>
+            ))}
           </div>
         )}
         <p className="hint" style={{ margin: '0 0 12px' }}><span className="req">*</span> שדה חובה. כל הסכומים לפני מע"מ.</p>
@@ -356,20 +408,17 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
             {select('goldColor', 'צבע הזהב', form.goldColor, entries(GOLD_COLORS), (v) => set({ goldColor: v }), true)}
             {longText('description', 'תיאור')}
             <PhotoPicker photos={photos} onBusy={setPreparing} onChange={(change) => { setPhotos(change); setDirty(true); }} />
-            <label className="chk s4" style={{ alignSelf: form.hasCertificate ? 'center' : 'end' }}>
-              <input type="checkbox" checked={form.hasCertificate} onChange={(e) => set({ hasCertificate: e.target.checked })} />
-              ניתנה תעודה לתכשיט
-            </label>
-            {form.hasCertificate && (
-              <Field path="certificateNumber" label="מספר תעודה" className="s4" errors={errors}>
-                {(p) => <input {...p} autoComplete="off" value={form.certificateNumber} onChange={(e) => set({ certificateNumber: e.target.value })} />}
-              </Field>
-            )}
+            {certificate((key) => key, form, set, 'ניתנה תעודה לתכשיט')}
           </div>
         </section>
 
         <section className="sec">
           <h2>אבנים</h2>
+          {weights.length > 0 && (
+            <p className="weights" aria-label="משקל כולל לפי סוג אבן">
+              {weights.map((w) => <span key={w.stoneTypeId}>{nameOf(lists, 'stone_type', w.stoneTypeId) || 'אבן'} <bdi dir="ltr">{caratText(w.total)}</bdi> קראט</span>)}
+            </p>
+          )}
           <div>
             {form.stones.map((s, i) => {
               const at = (key: string) => `stones.${i}.${key}`;
@@ -407,6 +456,13 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
                     {describe('color', 'צבע', DIAMOND_COLORS)}
                     {describe('clarity', 'ניקיון', DIAMOND_CLARITIES)}
                     {select(at('cut'), 'ליטוש', s.cut, same(CUTS), (v) => setStone(i, { cut: v }), false)}
+                    {breakdown && moneyField(at('cost'), s.costBasis === 'per_carat' ? 'עלות לקראט' : 'עלות הקבוצה', s.cost, (cost) => setStone(i, { cost }), false, (
+                      <>
+                        {choice(`העלות שהוזנה, אבן ${i + 1}`, s.costBasis, STONE_COST_BASIS, (costBasis) => setStone(i, { costBasis }))}
+                        {s.costBasis === 'per_carat' && s.cost.text.trim() && <span>עלות הקבוצה: <bdi dir="ltr">{ils(live.parts?.stoneGroups[i])}</bdi></span>}
+                      </>
+                    ), 's6')}
+                    {certificate(at, s, (c) => setStone(i, c), 'יש תעודה לאבן')}
                   </div>
                 </div>
               );
@@ -426,9 +482,19 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
           <div className="g">
             {form.costMode === 'total' ? money('totalCost', 'עלות כוללת', true) : (
               <>
-                {money('goldCost', 'עלות הזהב')}
-                {money('stonesCost', 'עלות האבנים')}
-                {money('laborCost', 'עלות העבודה')}
+                {money('goldCost', form.goldCostBasis === 'per_gram' ? 'עלות הזהב לגרם' : 'עלות הזהב', false, (
+                  <>
+                    {choice('אופן הזנת עלות הזהב', form.goldCostBasis, GOLD_COST_BASIS, (goldCostBasis) => set({ goldCostBasis }))}
+                    {form.goldCostBasis === 'per_gram' && form.goldCost.text.trim() && <span>עלות הזהב: <bdi dir="ltr">{ils(live.parts?.gold)}</bdi></span>}
+                  </>
+                ))}
+                <div className="s6">
+                  <span className="lbl">עלות האבנים</span>
+                  <p className="calc">
+                    {!form.stones.length ? 'אין אבנים' : form.stones.some((x) => x.cost.text.trim()) ? <bdi dir="ltr">{ils(live.parts?.stones)}</bdi> : 'לא הוזנה'}
+                  </p>
+                  <div className="hint">מחושבת מהעלות של כל קבוצת אבנים, בחלק "אבנים".</div>
+                </div>
                 {money('extraCost', 'עלויות נוספות')}
                 {hasExtra && (
                   <Field path="extraCostDetails" label="פירוט העלויות הנוספות" required className="s12" errors={errors}>
@@ -437,6 +503,24 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
                 )}
               </>
             )}
+          </div>
+          <h3 className="sub-h">מי שהביא את הלקוח</h3>
+          <div className="g">
+            <Field path="referrerName" label="שם" errors={errors}>
+              {(p) => <input {...p} autoComplete="off" value={form.referrerName} onChange={(e) => set({ referrerName: e.target.value })} />}
+            </Field>
+            {form.referralBasis === 'amount'
+              ? money('referralCost', 'עלות', false, choice('אופן הזנת העלות למי שהביא את הלקוח', form.referralBasis, REFERRAL_BASIS, (referralBasis) => set({ referralBasis })))
+              : (
+                <Field path="referralPercent" label="אחוז מהמחיר" errors={errors} hint={(
+                  <>
+                    {choice('אופן הזנת העלות למי שהביא את הלקוח', form.referralBasis, REFERRAL_BASIS, (referralBasis) => set({ referralBasis }))}
+                    {form.referralPercent.trim() && <span>סכום: <bdi dir="ltr">{ils(live.parts?.referral)}</bdi></span>}
+                  </>
+                )}>
+                  {(p) => <div className="money"><input {...p} className="n" inputMode="decimal" autoComplete="off" value={form.referralPercent} onChange={(e) => set({ referralPercent: e.target.value })} /><span className="unit">%</span></div>}
+                </Field>
+              )}
           </div>
           <div role="status">{alerts.map((a) => <p className="note" key={a}>{a}</p>)}</div>
         </section>
@@ -447,6 +531,7 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
           {message && <p className="err" role="alert">{message}</p>}
           <div className="t"><span>עלות</span><bdi dir="ltr">{live.cost === null ? '-' : formatMoney(live.cost, 'ILS')}</bdi></div>
           <div className="t"><span>{(live.profit ?? 0) < 0 ? 'הפסד' : 'רווח'}</span><bdi dir="ltr" className={(live.profit ?? 0) < 0 ? 'loss' : 'profit'}>{live.profit === null ? '-' : formatMoney(live.profit, 'ILS')}</bdi></div>
+          <div className="t"><span>שיעור רווח</span><bdi dir="ltr" className={(live.profit ?? 0) < 0 ? 'loss' : 'profit'}>{live.profit === null || live.price === null ? '-' : formatPercent(margin({ price: live.price, profit: live.profit }))}</bdi></div>
           <button className="btn main" disabled={!!saving || preparing} onClick={() => void save()}>{saving ? saving : photosLeft ? 'ניסיון נוסף' : 'שמירה'}</button>
         </div>
       </div>
@@ -463,7 +548,7 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
         </Confirm>
       ))}
       {restarting && (
-        <Confirm title="להתחיל טופס ריק?" confirm="התחלה מחדש" cancel="ביטול" onConfirm={() => { saved.current = true; clearDraft(id); onRestart?.(); }} onCancel={() => setRestarting(false)}>
+        <Confirm title="להתחיל טופס ריק?" confirm="התחלה מחדש" cancel="ביטול" onConfirm={() => { saved.current = true; clearDraft(id); startEmpty(); onRestart?.(); }} onCancel={() => setRestarting(false)}>
           הפרטים שמולאו בטופס הזה יימחקו. עסקאות שכבר נשמרו לא ישתנו.
         </Confirm>
       )}

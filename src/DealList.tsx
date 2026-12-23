@@ -1,10 +1,10 @@
 import { filterDeals, isFiltered, NO_FILTER, type Filter } from '../shared/filter.ts';
 import { useState } from 'react';
 import { backupDue, type Deal, type Lists } from '../shared/model.ts';
-import { totals } from '../shared/money.ts';
+import { formatPercent, margin, totals } from '../shared/money.ts';
 import { todayInIsrael } from '../shared/validate.ts';
 import { download } from './download.ts';
-import { formatDate, nameOf, summary } from './format.ts';
+import { formatDate, nameOf, stoneLines, summary } from './format.ts';
 import { photoUrl } from './photos.ts';
 import { Link, PageTitle } from './router.tsx';
 import { TypeFilter } from './TypeFilter.tsx';
@@ -55,7 +55,7 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
             )}
             <search className="filter">
               <div>
-                <label htmlFor="f-text">לקוח, תיאור או הערות</label>
+                <label htmlFor="f-text">לקוח, מפנה, תיאור או הערות</label>
                 <input id="f-text" type="search" autoComplete="off" value={filter.text} onChange={(e) => change({ text: e.target.value })} />
               </div>
               <div>
@@ -86,7 +86,7 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
               <dl className="sums" aria-label={filtered ? 'סיכום העסקאות שנמצאו' : 'סיכום כל העסקאות'}>
                 <div><dt>סה"כ מחיר</dt><dd><Amount value={sum.price} currency={currency} /></dd></div>
                 <div><dt>סה"כ עלות</dt><dd><Amount value={sum.cost} currency={currency} /></dd></div>
-                <div className={profit < 0 ? 'loss' : 'profit'}><dt>{profit < 0 ? 'סה"כ הפסד' : 'סה"כ רווח'}</dt><dd><Amount value={profit} currency={currency} /></dd></div>
+                <div className={profit < 0 ? 'loss' : 'profit'}><dt>{profit < 0 ? 'סה"כ הפסד' : 'סה"כ רווח'}</dt><dd><Amount value={profit} currency={currency} /> <bdi dir="ltr" className="pct">({formatPercent(margin({ price: sum.price, profit }))})</bdi></dd></div>
               </dl>
             )}
             {exportError && <p className="err" role="alert" style={{ marginBottom: 10 }}>{exportError}</p>}
@@ -100,12 +100,16 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
                 return (
                   <Link className="row" key={d.id} href={`/deals/${d.id}`}>
                     <div className="pic">{d.photos[0] ? <img className="ph" src={photoUrl(d.photos[0], true)} alt="" loading="lazy" /> : <div className="ph none">חסרה תמונה</div>}</div>
-                    <div className="c1"><div className="type">{nameOf(lists, 'jewelry_type', d.jewelryTypeId)}</div><div className="sub">{summary(d, lists)}</div></div>
+                    <div className="c1">
+                      <div className="type">{nameOf(lists, 'jewelry_type', d.jewelryTypeId)}</div>
+                      <div className="sub">{summary(d)}</div>
+                      {stoneLines(d, lists).map((line) => <div className="sub" key={line}>{line}</div>)}
+                    </div>
                     <div className="c2">{d.customerName}</div>
                     <div className="d num">{formatDate(d.dealDate)}</div>
                     <div className="m"><span className="k">מחיר</span><Amount value={t.price} currency={currency} /></div>
                     <div className="m"><span className="k">עלות</span><Amount value={t.cost} currency={currency} /></div>
-                    <div className={`m ${loss ? 'loss' : 'profit'}`}><span className="k">{loss ? 'הפסד' : 'רווח'}</span><Amount value={t.profit} currency={currency} /></div>
+                    <div className={`m ${loss ? 'loss' : 'profit'}`}><span className="k">{loss ? 'הפסד' : 'רווח'}</span><Amount value={t.profit} currency={currency} /><bdi dir="ltr" className="pct">{formatPercent(margin(t))}</bdi></div>
                   </Link>
                 );
               })}

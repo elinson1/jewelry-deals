@@ -1,4 +1,4 @@
-import { COST_PARTS, INVISIBLE, type CostMode, type CostPart, type Currency, type Money } from './model.ts';
+import { INVISIBLE, stoneWeights, type Currency, type DealInput, type Money, type StoneInput } from './model.ts';
 
 const RATE_SCALE = 10_000;
 
@@ -30,12 +30,9 @@ export function formatMoney(amount: number, currency: Currency): string {
   return currency === 'USD' ? `${sign}$${text}` : `${sign}${text} ₪`;
 }
 
-export interface CostSource extends Record<CostPart, Money | null> {
-  price: Money;
-  costMode: CostMode;
-  totalCost: Money | null;
-  usdRate: number;
-}
+export type CostSource = Pick<DealInput,
+  'price' | 'costMode' | 'totalCost' | 'goldCost' | 'goldCostBasis' | 'goldWeight' | 'extraCost' | 'referralBasis' | 'referralCost' | 'referralPercent' | 'usdRate'
+> & { stones: Pick<StoneInput, 'cost' | 'costBasis' | 'quantity' | 'weight' | 'weightFor'>[] };
 
 export interface Totals {
   price: number;
@@ -43,23 +40,58 @@ export interface Totals {
   profit: number;
 }
 
+/** True when any cost of the breakdown was entered: gold, a stone group or extra. The referral is not part of it. */
+export const hasBreakdownCost = (d: Pick<CostSource, 'goldCost' | 'extraCost' | 'stones'>) => !!d.goldCost || !!d.extraCost || d.stones.some((s) => s.cost);
+
 /** Things worth checking that do not block saving. `profit` is null when it cannot be calculated yet. */
-export function warnings(d: CostSource & { stones: unknown[] }, profit: number | null): string[] {
+export function warnings(d: CostSource, profit: number | null): string[] {
   const found: string[] = [];
   if (d.price?.amount > 0 && profit !== null && profit < 0) found.push('העלות גבוהה מהמחיר, ולכן יש הפסד.');
-  if (d.costMode === 'breakdown' && COST_PARTS.some((p) => d[p])) {
-    const missing = [!d.goldCost && 'עלות הזהב', d.stones.length > 0 && !d.stonesCost && 'עלות האבנים'].filter(Boolean);
+  if (d.costMode === 'breakdown' && hasBreakdownCost(d)) {
+    const stones = d.stones.some((s) => !s.cost) && (d.stones.every((s) => !s.cost) ? 'עלות האבנים' : 'עלות לכל קבוצות האבנים');
+    const missing = [!d.goldCost && 'עלות הזהב', stones].filter(Boolean);
     if (missing.length) found.push(`לא הוזנה ${missing.join(' ולא הוזנה ')}. הרווח עלול להיראות גבוה מדי.`);
   }
   return found;
 }
 
-/** Sums are kept exact (agorot x 10,000) and rounded only once, at the end. */
-export function totals(deal: CostSource, currency: Currency): Totals {
+/** Each cost, exact: agorot x 10,000, so nothing is rounded before the end. Gold per gram and stones per carat are multiplied by the weight. */
+function exactCosts(deal: CostSource) {
   const exact = (m: Money | null) => (m ? m.amount * (m.currency === 'USD' ? deal.usdRate : RATE_SCALE) : 0);
   const price = exact(deal.price);
-  const cost = deal.costMode === 'total' ? exact(deal.totalCost) : COST_PARTS.reduce((sum, part) => sum + exact(deal[part]), 0);
+  const referral = deal.referralBasis === 'percent' ? (price * (deal.referralPercent ?? 0)) / 10_000 : exact(deal.referralCost);
+  if (deal.costMode === 'total') return { price, total: exact(deal.totalCost), gold: 0, stones: [] as number[], extra: 0, referral };
+  const gold = exact(deal.goldCost) * (deal.goldCostBasis === 'per_gram' ? deal.goldWeight / 100 : 1);
+  const stones = deal.stones.map((s) => exact(s.cost) * (s.costBasis === 'per_carat' ? stoneWeights(s).total / 1000 : 1));
+  const extra = exact(deal.extraCost);
+  return { price, total: gold + stones.reduce((a, b) => a + b, 0) + extra, gold, stones, extra, referral };
+}
+
+const rounder = (deal: CostSource, currency: Currency) => {
   const divisor = currency === 'USD' ? deal.usdRate : RATE_SCALE;
-  const round = (v: number) => (v < 0 ? -1 : 1) * Math.round(Math.abs(v) / divisor) || 0;
-  return { price: round(price), cost: round(cost), profit: round(price - cost) };
+  return (v: number) => (v < 0 ? -1 : 1) * Math.round(Math.abs(v) / divisor) || 0;
+};
+
+/** Sums are kept exact and rounded only once, at the end. The referral is added in both ways of entering the cost. */
+export function totals(deal: CostSource, currency: Currency): Totals {
+  const c = exactCosts(deal);
+  const round = rounder(deal, currency);
+  return { price: round(c.price), cost: round(c.total + c.referral), profit: round(c.price - c.total - c.referral) };
+}
+
+/** Each part of the cost as it is calculated, for showing next to what was entered. */
+export function costParts(deal: CostSource, currency: Currency) {
+  const c = exactCosts(deal);
+  const round = rounder(deal, currency);
+  return { gold: round(c.gold), stones: round(c.stones.reduce((a, b) => a + b, 0)), stoneGroups: c.stones.map(round), extra: round(c.extra), referral: round(c.referral) };
+}
+
+/** Profit out of the price. Null when there is no price to divide by. */
+export const margin = (t: Pick<Totals, 'price' | 'profit'>) => (t.price > 0 ? t.profit / t.price : null);
+
+/** 0.4 -> "40%", 0.3543 -> "35.4%". A dash when there is nothing to show. */
+export function formatPercent(ratio: number | null): string {
+  if (ratio === null || !Number.isFinite(ratio)) return '-';
+  const tenths = Math.round(ratio * 1000);
+  return `${tenths < 0 ? '-' : ''}${toDecimalText(Math.abs(tenths), 1)}%`;
 }

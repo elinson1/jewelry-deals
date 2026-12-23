@@ -8,9 +8,34 @@ import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { strFromU8, unzipSync } from 'fflate';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
-import type { Backup } from '../shared/model.ts';
+import { BACKUP_TABLES, type Backup } from '../shared/model.ts';
 
-const ORDER = ['list_values', 'deals', 'stones', 'photos'] as const; // each table refers only to earlier ones
+type Rows = Backup['tables'];
+type Row = Rows['deals'][number];
+
+/** A backup made before 2026-12-23 gets the changes of migration 0006: the stones cost of a deal moves to its first stone group,
+ *  or to the extra costs when it has no stones, and the labor cost is dropped. Certificate types keep the ones the system starts with. */
+export function upgradeOldBackup(tables: Partial<Rows>): Rows {
+  const stones = (tables.stones ?? []).map(({ weight_each, ...row }): Row => (weight_each === undefined ? { ...row } : { ...row, weight: weight_each }));
+  const deals = (tables.deals ?? []).map(({ labor_cost_amount, labor_cost_currency, stones_cost_amount, stones_cost_currency, ...row }): Row => {
+    if (stones_cost_amount === null || stones_cost_amount === undefined) return row;
+    const own = stones.filter((st) => st.deal_id === row.id);
+    if (own.length) {
+      const first = own.reduce((a, b) => ((b.position as number) < (a.position as number) ? b : a));
+      Object.assign(first, { cost_amount: stones_cost_amount, cost_currency: stones_cost_currency });
+      return row;
+    }
+    const amount = stones_cost_amount as number, rate = row.usd_rate as number;
+    const extra = row.extra_cost_amount as number | null;
+    const added = extra === null || row.extra_cost_currency === stones_cost_currency ? amount
+      : stones_cost_currency === 'USD' ? Math.round((amount * rate) / 10_000) : Math.round((amount * 10_000) / rate);
+    return {
+      ...row, extra_cost_amount: (extra ?? 0) + added, extra_cost_currency: row.extra_cost_currency ?? stones_cost_currency ?? null,
+      extra_cost_details: row.extra_cost_details ? `${row.extra_cost_details}, עלות אבנים` : 'עלות אבנים',
+    };
+  });
+  return { list_values: tables.list_values ?? [], certificate_types: [], deals, stones, photos: tables.photos ?? [] };
+}
 
 /** Compares every file with the checksum written in the zip. The unzip library does not, so a damaged backup could restore wrong amounts. */
 function checkFiles(zip: Uint8Array, files: Record<string, Uint8Array>) {
@@ -33,8 +58,9 @@ export async function restoreBackup(zip: Uint8Array, { DB, PHOTOS }: { DB: D1Dat
   const files = unzipSync(zip);
   if (!files['data.json']) throw new Error('This is not a backup file: data.json is missing');
   checkFiles(zip, files);
-  const { format, tables } = JSON.parse(strFromU8(files['data.json'])) as Backup;
-  if (format !== 1) throw new Error(`Unknown backup format: ${format}`);
+  const { format, tables: stored } = JSON.parse(strFromU8(files['data.json'])) as Backup;
+  if (format !== 1 && format !== 2) throw new Error(`Unknown backup format: ${format}`);
+  const tables = format === 1 ? upgradeOldBackup(stored) : stored;
   if (await DB.prepare('SELECT count(*) AS n FROM deals').first('n')) throw new Error('The system already has deals. A backup is restored only into an empty system.');
 
   const photos = tables.photos.filter((p) => files[`photos/${p.file_key}`] && files[`photos/${p.thumb_key}`]);
@@ -42,10 +68,10 @@ export async function restoreBackup(zip: Uint8Array, { DB, PHOTOS }: { DB: D1Dat
     await PHOTOS.put(key, files[`photos/${key}`]!, { httpMetadata: { contentType: 'image/jpeg' } });
   }
   // All the data goes in one batch after the files. If anything fails the system stays empty, and it is safe to run again.
-  // Backups made before a group of stones could be weighed together call the weight of one stone weight_each.
-  const stones = tables.stones.map(({ weight_each, ...row }) => (weight_each === undefined ? row : { ...row, weight: weight_each }));
-  const rows = { ...tables, stones, photos };
-  await DB.batch([DB.prepare('DELETE FROM list_values'), ...ORDER.flatMap((table) => rows[table].map((row) => {
+  const rows = { ...tables, photos };
+  // An old backup has no certificate types, so the ones the system starts with stay.
+  const emptied = format === 1 ? ['list_values'] : ['list_values', 'certificate_types'];
+  await DB.batch([...emptied.map((t) => DB.prepare(`DELETE FROM ${t}`)), ...BACKUP_TABLES.flatMap((table) => rows[table].map((row) => {
     const columns = Object.keys(row);
     if (columns.some((c) => !/^[a-z_]+$/.test(c))) throw new Error(`Unexpected column in ${table}`);
     return DB.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).bind(...Object.values(row));

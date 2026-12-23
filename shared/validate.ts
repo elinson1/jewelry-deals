@@ -1,5 +1,5 @@
 import {
-  cleanName, COST_PARTS, CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_KARATS, STONE_ORIGINS, WEIGHT_FOR,
+  cleanName, CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_COST_BASIS, GOLD_KARATS, REFERRAL_BASIS, STONE_COST_BASIS, STONE_ORIGINS, WEIGHT_FOR,
   type DealInput, type FieldErrors, type Money, type StoneInput,
 } from './model.ts';
 
@@ -38,14 +38,20 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
     else if (required && !cleanName(v)) errors[path] = REQUIRED;
     else if (v.trim().length > max) errors[path] = `אפשר לכתוב עד ${max.toLocaleString('en-US')} תווים`;
   };
-  const money = (key: string, min: number, required: boolean) => {
-    const v = d[key];
+  const money = (key: string, min: number, required: boolean, obj: Obj = d, path = key) => {
+    const v = obj[key];
     if (v === null || v === undefined) {
-      if (required) errors[key] = REQUIRED;
+      if (required) errors[path] = REQUIRED;
     } else if (!isObj(v) || !isInt(v.amount, 0, Number.MAX_SAFE_INTEGER) || (v.currency !== 'ILS' && v.currency !== 'USD')) {
-      errors[key] = 'צריך להזין סכום במספרים, עד שתי ספרות אחרי נקודה, למשל 1,500.50';
-    } else if (v.amount < min) errors[key] = 'הסכום צריך להיות גדול מ-0';
-    else if (v.amount > MAX_MONEY) errors[key] = 'הסכום גבוה מדי. אפשר עד 10 מיליון';
+      errors[path] = 'צריך להזין סכום במספרים, עד שתי ספרות אחרי נקודה, למשל 1,500.50';
+    } else if (v.amount < min) errors[path] = 'הסכום צריך להיות גדול מ-0';
+    else if (v.amount > MAX_MONEY) errors[path] = 'הסכום גבוה מדי. אפשר עד 10 מיליון';
+  };
+  const certificate = (obj: Obj, at: (key: string) => string) => {
+    if (typeof obj.hasCertificate !== 'boolean') errors[at('hasCertificate')] = CHOOSE;
+    if (!obj.hasCertificate) return;
+    if (typeof obj.certificateTypeId !== 'string') errors[at('certificateTypeId')] = CHOOSE;
+    text(obj, 'certificateNumber', 100, at('certificateNumber'));
   };
 
   if (!d.dealDate) errors.dealDate = REQUIRED;
@@ -64,10 +70,19 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
   money('price', 1, true);
   if (d.costMode === 'total') money('totalCost', 0, true);
   else if (d.costMode === 'breakdown') {
-    for (const part of COST_PARTS) money(part, 0, false);
-    if (COST_PARTS.every((part) => d[part] === null || d[part] === undefined)) errors.goldCost = NEED_COST;
+    money('goldCost', 0, false);
+    if (!has(GOLD_COST_BASIS, d.goldCostBasis)) errors.goldCost ??= CHOOSE;
+    money('extraCost', 0, false);
+    const stoneCosts = Array.isArray(d.stones) && d.stones.some((s) => isObj(s) && s.cost !== null && s.cost !== undefined);
+    if ((d.goldCost === null || d.goldCost === undefined) && (d.extraCost === null || d.extraCost === undefined) && !stoneCosts) errors.goldCost = NEED_COST;
     if (isObj(d.extraCost) && Number(d.extraCost.amount) > 0) text(d, 'extraCostDetails', 500, 'extraCostDetails', true);
   } else errors.costMode = CHOOSE;
+  if (d.referralBasis === 'percent') {
+    const v = d.referralPercent;
+    if (v !== null && v !== undefined && !isInt(v, 0, 10_000)) errors.referralPercent = 'צריך להזין אחוז בין 0 ל-100, עד 2 ספרות אחרי נקודה, למשל 10 או 7.5';
+  } else if (d.referralBasis === 'amount') money('referralCost', 0, false);
+  else errors.referralBasis = CHOOSE;
+  text(d, 'referrerName', 100);
 
   if (typeof d.jewelryTypeId !== 'string' || !d.jewelryTypeId) errors.jewelryTypeId = CHOOSE;
   text(d, 'description', 2000);
@@ -75,8 +90,7 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
   else if (!isInt(d.goldWeight, 1, 1_000_000)) errors.goldWeight = 'צריך להזין משקל גדול מ-0 ועד 10,000, עד שתי ספרות אחרי נקודה: 0.5 ולא 0,5';
   if (!GOLD_KARATS.includes(d.goldKarat as never)) errors.goldKarat = CHOOSE;
   if (!has(GOLD_COLORS, d.goldColor)) errors.goldColor = CHOOSE;
-  if (typeof d.hasCertificate !== 'boolean') errors.hasCertificate = CHOOSE;
-  if (d.hasCertificate) text(d, 'certificateNumber', 100);
+  certificate(d, (key) => key);
 
   if (!Array.isArray(d.stones)) errors.stones = 'רשימת האבנים אינה תקינה';
   else if (d.stones.length > MAX_STONES) errors.stones = `אפשר להוסיף עד ${MAX_STONES} שורות אבנים`;
@@ -96,6 +110,9 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
     if (diamond && s.color && !DIAMOND_COLORS.includes(s.color as string)) errors[at('color')] = CHOOSE;
     if (diamond && s.clarity && !DIAMOND_CLARITIES.includes(s.clarity as string)) errors[at('clarity')] = CHOOSE;
     if (s.cut !== '' && !CUTS.includes(s.cut as string)) errors[at('cut')] = CHOOSE;
+    if (d.costMode === 'breakdown') money('cost', 0, false, s, at('cost'));
+    if (!has(STONE_COST_BASIS, s.costBasis)) errors[at('cost')] ??= CHOOSE;
+    certificate(s, at);
   });
   return errors;
 }
@@ -105,6 +122,7 @@ export function cleanDeal(d: DealInput): DealInput {
   const money = (m: Money | null | undefined) => (m ? { amount: m.amount, currency: m.currency } : null);
   const parts = d.costMode === 'breakdown';
   const extraCost = parts ? money(d.extraCost) : null;
+  const percent = d.referralBasis === 'percent';
   return {
     dealDate: d.dealDate,
     customerName: cleanName(d.customerName),
@@ -114,10 +132,13 @@ export function cleanDeal(d: DealInput): DealInput {
     costMode: d.costMode,
     totalCost: parts ? null : money(d.totalCost),
     goldCost: parts ? money(d.goldCost) : null,
-    stonesCost: parts ? money(d.stonesCost) : null,
-    laborCost: parts ? money(d.laborCost) : null,
+    goldCostBasis: parts && d.goldCost ? d.goldCostBasis : 'total',
     extraCost,
     extraCostDetails: extraCost?.amount ? d.extraCostDetails.trim() : '',
+    referralBasis: d.referralBasis,
+    referralCost: percent ? null : money(d.referralCost),
+    referralPercent: percent ? d.referralPercent ?? null : null,
+    referrerName: cleanName(d.referrerName),
     usdRate: d.usdRate,
     usdRateDate: d.usdRateSource === 'boi' ? d.usdRateDate : null,
     usdRateSource: d.usdRateSource,
@@ -127,10 +148,16 @@ export function cleanDeal(d: DealInput): DealInput {
     goldKarat: d.goldKarat,
     goldColor: d.goldColor,
     hasCertificate: d.hasCertificate,
+    certificateTypeId: d.hasCertificate ? d.certificateTypeId : '',
     certificateNumber: d.hasCertificate ? d.certificateNumber.trim() : '',
-    stones: d.stones.map((s): StoneInput => ({
-      stoneTypeId: s.stoneTypeId, quantity: s.quantity, weight: s.weight, weightFor: s.quantity === 1 ? 'each' : s.weightFor, origin: s.origin,
-      shapeId: s.shapeId, color: s.color.trim(), clarity: s.clarity.trim(), cut: s.cut,
-    })),
+    stones: d.stones.map((s): StoneInput => {
+      const cost = parts ? money(s.cost) : null;
+      return {
+        stoneTypeId: s.stoneTypeId, quantity: s.quantity, weight: s.weight, weightFor: s.quantity === 1 ? 'each' : s.weightFor, origin: s.origin,
+        shapeId: s.shapeId, color: s.color.trim(), clarity: s.clarity.trim(), cut: s.cut,
+        cost, costBasis: cost ? s.costBasis : 'total',
+        hasCertificate: s.hasCertificate, certificateTypeId: s.hasCertificate ? s.certificateTypeId : '', certificateNumber: s.hasCertificate ? s.certificateNumber.trim() : '',
+      };
+    }),
   };
 }

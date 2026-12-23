@@ -76,15 +76,29 @@ it('שחזור גיבוי למערכת ריקה מחזיר את כל הנתונ�
     await empty.stop();
   }
 });
-it('גיבוי ישן, מלפני שאפשר היה לשקול קבוצה יחד, משוחזר', async () => {
-  await s.call('PUT', `/deals/${ID}`, sampleDeal());
+it('גיבוי ישן, מלפני 2026-12-23, משוחזר כמו שמסד הנתונים עודכן', async () => {
+  // Saved without certificates, so the rows below look like the ones an old version wrote.
+  const plain = (change = {}) => sampleDeal({ hasCertificate: false, certificateTypeId: '', certificateNumber: '', stones: sampleDeal().stones.map((st) => ({ ...st, hasCertificate: false, certificateTypeId: '', certificateNumber: '' })), ...change });
+  const NO_STONES = '7c0f3a52-1d2e-4b6a-9f80-3e5d4c2b1a09';
+  await s.call('PUT', `/deals/${ID}`, plain());
+  await s.call('PUT', `/deals/${NO_STONES}`, plain({ stones: [], extraCost: { amount: 10_000, currency: 'ILS' } }));
   const backup = (await s.call('GET', '/backup')).body;
-  backup.tables.stones = backup.tables.stones.map(({ weight, weight_for, ...row }: Record<string, unknown>) => ({ ...row, weight_each: weight }));
+  // Format 1: weight_each, a stones cost and a labor cost for the whole deal, and none of the columns added since.
+  backup.format = 1;
+  delete backup.tables.certificate_types;
+  backup.tables.deals = backup.tables.deals.map(({ certificate_type_id, gold_cost_basis, referral_basis, referral_cost_amount, referral_cost_currency, referral_percent, referrer_name, ...row }: Record<string, unknown>) =>
+    ({ ...row, stones_cost_amount: 100_000, stones_cost_currency: 'USD', labor_cost_amount: 30_000, labor_cost_currency: 'ILS' }));
+  backup.tables.stones = backup.tables.stones.map(({ weight, weight_for, cost_amount, cost_currency, cost_basis, has_certificate, certificate_type_id, certificate_number, ...row }: Record<string, unknown>) => ({ ...row, weight_each: weight }));
   const { parts } = await buildBackup(backup, undefined, get(s));
   const empty = await startServer();
   try {
     await restoreBackup(await join(parts), empty.env);
-    expect((await empty.call('GET', `/deals/${ID}`)).body.stones).toEqual(sampleDeal().stones);
+    const withStones = (await empty.call('GET', `/deals/${ID}`)).body;
+    expect(withStones.stones.map((st: { cost: unknown }) => st.cost)).toEqual([{ amount: 100_000, currency: 'USD' }, null]);
+    expect(withStones.stones.map((st: { weight: number }) => st.weight)).toEqual([1000, 50]);
+    // $1,000 at 3.379 joins the extra costs of 100 ₪. The labor cost is gone.
+    expect((await empty.call('GET', `/deals/${NO_STONES}`)).body).toMatchObject({ extraCost: { amount: 347_900, currency: 'ILS' }, extraCostDetails: 'תעודה ואריזה, עלות אבנים' });
+    expect((await empty.call('GET', '/lists')).body.certificate_type.map((v: { name: string }) => v.name)).toEqual(['GIA', 'IGI', 'HRD', 'GRS']);
   } finally {
     await empty.stop();
   }

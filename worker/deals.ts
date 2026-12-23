@@ -12,18 +12,20 @@ const money = (row: Row, name: string): Money | null =>
 const toStone = (row: Row) => ({
   stoneTypeId: row.stone_type_id, quantity: row.quantity, weight: row.weight, weightFor: row.weight_for, origin: row.origin,
   shapeId: row.shape_id, color: row.color, clarity: row.clarity, cut: row.cut,
+  cost: money(row, 'cost'), costBasis: row.cost_basis,
+  hasCertificate: row.has_certificate === 1, certificateTypeId: row.certificate_type_id ?? '', certificateNumber: row.certificate_number,
 }) as StoneInput;
 
 const toDeal = (row: Row, stones: Row[] = [], photos: Row[] = []) => ({
   id: row.id, dealDate: row.deal_date, customerName: row.customer_name, notes: row.notes,
   isPartOfLargerDeal: row.is_part_of_larger_deal === 1,
   price: money(row, 'price'), costMode: row.cost_mode, totalCost: money(row, 'total_cost'),
-  goldCost: money(row, 'gold_cost'), stonesCost: money(row, 'stones_cost'), laborCost: money(row, 'labor_cost'), extraCost: money(row, 'extra_cost'),
-  extraCostDetails: row.extra_cost_details,
+  goldCost: money(row, 'gold_cost'), goldCostBasis: row.gold_cost_basis, extraCost: money(row, 'extra_cost'), extraCostDetails: row.extra_cost_details,
+  referralBasis: row.referral_basis, referralCost: money(row, 'referral_cost'), referralPercent: row.referral_percent, referrerName: row.referrer_name,
   usdRate: row.usd_rate, usdRateDate: row.usd_rate_date, usdRateSource: row.usd_rate_source,
   jewelryTypeId: row.jewelry_type_id, description: row.description,
   goldWeight: row.gold_weight, goldKarat: row.gold_karat, goldColor: row.gold_color,
-  hasCertificate: row.has_certificate === 1, certificateNumber: row.certificate_number,
+  hasCertificate: row.has_certificate === 1, certificateTypeId: row.certificate_type_id ?? '', certificateNumber: row.certificate_number,
   stones: stones.map(toStone), photos: photos.map((p) => p.id), createdAt: row.created_at, updatedAt: row.updated_at,
   ...(row.deleted_at && { deletedAt: row.deleted_at }),
 }) as Deal;
@@ -33,12 +35,12 @@ const toColumns = (d: DealInput): Row => {
   return {
     deal_date: d.dealDate, customer_name: d.customerName, notes: d.notes, is_part_of_larger_deal: d.isPartOfLargerDeal ? 1 : 0,
     ...pair('price', d.price), cost_mode: d.costMode, ...pair('total_cost', d.totalCost),
-    ...pair('gold_cost', d.goldCost), ...pair('stones_cost', d.stonesCost), ...pair('labor_cost', d.laborCost), ...pair('extra_cost', d.extraCost),
-    extra_cost_details: d.extraCostDetails,
+    ...pair('gold_cost', d.goldCost), gold_cost_basis: d.goldCostBasis, ...pair('extra_cost', d.extraCost), extra_cost_details: d.extraCostDetails,
+    referral_basis: d.referralBasis, ...pair('referral_cost', d.referralCost), referral_percent: d.referralPercent, referrer_name: d.referrerName,
     usd_rate: d.usdRate, usd_rate_date: d.usdRateDate, usd_rate_source: d.usdRateSource,
     jewelry_type_id: d.jewelryTypeId, description: d.description,
     gold_weight: d.goldWeight, gold_karat: d.goldKarat, gold_color: d.goldColor,
-    has_certificate: d.hasCertificate ? 1 : 0, certificate_number: d.certificateNumber,
+    has_certificate: d.hasCertificate ? 1 : 0, certificate_type_id: d.certificateTypeId || null, certificate_number: d.certificateNumber,
   };
 };
 
@@ -90,9 +92,11 @@ export async function saveDeal(db: D1Database, id: string, input: DealInput, bas
     ...(partOf ? [db.prepare('UPDATE deals SET is_part_of_larger_deal = 1 WHERE id = ?').bind(partOf)] : []),
     db.prepare('DELETE FROM stones WHERE deal_id = ?').bind(id),
     // One statement for all the stones: the free plan of D1 limits how many statements a request may run.
-    db.prepare(`INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight, weight_for, origin, shape_id, color, clarity, cut)
-      SELECT value->>'id', ?1, key, value->>'stoneTypeId', value->>'quantity', value->>'weight', value->>'weightFor', value->>'origin', value->>'shapeId', value->>'color', value->>'clarity', value->>'cut'
-      FROM json_each(?2)`).bind(id, JSON.stringify(input.stones.map((s) => ({ ...s, id: crypto.randomUUID() })))),
+    db.prepare(`INSERT INTO stones (id, deal_id, position, stone_type_id, quantity, weight, weight_for, origin, shape_id, color, clarity, cut,
+        cost_amount, cost_currency, cost_basis, has_certificate, certificate_type_id, certificate_number)
+      SELECT value->>'id', ?1, key, value->>'stoneTypeId', value->>'quantity', value->>'weight', value->>'weightFor', value->>'origin', value->>'shapeId', value->>'color', value->>'clarity', value->>'cut',
+        value->>'$.cost.amount', value->>'$.cost.currency', value->>'costBasis', value->>'hasCertificate', nullif(value->>'certificateTypeId', ''), value->>'certificateNumber'
+      FROM json_each(?2)`).bind(id, JSON.stringify(input.stones.map((s) => ({ ...s, id: crypto.randomUUID(), hasCertificate: s.hasCertificate ? 1 : 0 })))),
   ]);
   return 'saved';
 }

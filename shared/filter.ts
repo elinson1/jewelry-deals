@@ -1,7 +1,7 @@
 import { normalizeName, type Deal, type Lists } from './model.ts';
 
 export interface Filter {
-  /** Words to look for in the customer's name, the description and the notes. */
+  /** Words to look for in the customer's name, the description, the notes and the name of whoever brought the customer. */
   text: string;
   /** Jewelry type ids. Empty means every type. */
   types: string[];
@@ -17,7 +17,7 @@ export function filterDeals(deals: Deal[], _lists: Lists, f: Filter): Deal[] {
   const words = normalizeName(f.text).split(' ').filter(Boolean);
   const types = new Set(f.types);
   return deals.filter((d) => {
-    const text = normalizeName([d.customerName, d.description, d.notes].join(' '));
+    const text = normalizeName([d.customerName, d.description, d.notes, d.referrerName].join(' '));
     return words.every((w) => text.includes(w))
       && (!types.size || types.has(d.jewelryTypeId))
       && (!f.from || d.dealDate >= f.from)
