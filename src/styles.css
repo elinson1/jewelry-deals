@@ -147,6 +147,7 @@ a.row:focus-visible { outline-offset: -4px; }
 .sub-h { font-size: 16px; font-weight: 700; margin: 22px 0 8px; }
 .money .unit { display: flex; align-items: center; justify-content: center; border: 1px solid var(--field); border-inline-start: 0; border-start-end-radius: 7px; border-end-end-radius: 7px; background: var(--bg); }
 .pct { display: block; font-size: 14px; font-weight: 500; }
+.row .m .pct { text-align: right; } /* under the amount, on the same side, though the digits run left to right */
 .sums .pct { display: inline; }
 .system { display: flex; align-items: center; gap: 10px 20px; flex-wrap: wrap; }
 /* A finger needs a bigger target than the text of a link. The padding grows the target without moving the text around it. */
@@ -201,7 +202,6 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
   .photos img, .gallery img { width: 100%; height: auto; aspect-ratio: 1; }
   .gallery button { width: calc((100% - 20px) / 3); }
   .settings .cols { grid-template-columns: 1fr; }
-  .row .m .pct { display: inline; margin-inline-start: 6px; }
   dialog.large .acts { gap: 8px; }
   dialog.large .btn { padding-inline: 12px; }
   .sh b { flex: 1; }

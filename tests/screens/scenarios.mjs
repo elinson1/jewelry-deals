@@ -46,15 +46,18 @@ export const scenarios = {
     await until(page, () => document.querySelector('#usdRate').value === '3.379');
     await fillExample(page);
     await press(page, '+ הוספת אבן');
-    await fillStone(page, 0, { weight: '1', color: 'F', clarity: 'VS1' });
+    await fillStone(page, 0, { weight: '1', color: 'F', clarity: 'VS1', cost: '800' });
     await press(page, '+ הוספת אבן');
-    await fillStone(page, 1, { quantity: '4', weight: '0.05', color: 'G' });
-    assert.equal(await text(page, '.save .in'), 'עלות 6,179 ₪ רווח 3,821 ₪ שמירה');
+    await fillStone(page, 1, { quantity: '4', weight: '0.05', color: 'G', cost: '1000', perCarat: true }); // $1,000 a carat x 0.2 ct = $200
+    assert.equal(await text(page, '.save .in'), 'עלות 6,179 ₪ רווח 3,821 ₪ שיעור רווח 38.2% שמירה');
+    assert.equal(await text(page, '.weights'), 'יהלום 1.20 קראט');
+    assert.match(await text(page, '.calc'), /3,379 ₪/);
     await shot('form-desktop');
     await press(page, 'שמירה');
     const deal = await saved(page, base);
     assert.equal(deal.customerName, 'נועה לוי');
-    assert.deepEqual([deal.price.amount, deal.stonesCost, deal.usdRate, deal.usdRateDate, deal.goldWeight], [1_000_000, { amount: 100_000, currency: 'USD' }, 33_790, '2026-12-16', 420]);
+    assert.deepEqual([deal.price.amount, deal.usdRate, deal.usdRateDate, deal.goldWeight, deal.goldKarat, deal.goldColor], [1_000_000, 33_790, '2026-12-16', 420, 18, 'yellow']);
+    assert.deepEqual(deal.stones.map((s) => [s.cost, s.costBasis]), [[{ amount: 80_000, currency: 'USD' }, 'total'], [{ amount: 100_000, currency: 'USD' }, 'per_carat']]);
     assert.deepEqual(deal.stones.map((s) => [s.quantity, s.weight, s.weightFor, s.color]), [[1, 1000, 'each', 'F'], [4, 50, 'each', 'G']]);
   },
   async 'טופס: עסקה מלאה מטלפון'({ page, base, shot }) {
@@ -75,7 +78,9 @@ export const scenarios = {
     await page.waitForSelector('[aria-invalid=true]');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'customerName');
     const bad = await page.$$eval('[aria-invalid=true]', (x) => x.map((e) => e.id));
-    assert.deepEqual(bad, ['customerName', 'price', 'jewelryTypeId', 'goldWeight', 'goldKarat', 'goldColor', 'stones-0-weight', 'stones-0-origin', 'stones-0-shapeId', 'goldCost']);
+    // Karat and color have defaults (14, white), so they are never missing.
+    assert.deepEqual(bad, ['customerName', 'price', 'jewelryTypeId', 'goldWeight', 'stones-0-weight', 'stones-0-origin', 'stones-0-shapeId', 'goldCost']);
+    assert.deepEqual([await value(page, 'goldKarat'), await value(page, 'goldColor')], ['14', 'white']);
     assert.equal(await value(page, 'price'), '3,5');
     await shot('form-errors');
     await fill(page, 'customerName', 'א');
@@ -96,6 +101,7 @@ export const scenarios = {
     await open(page, base, DESKTOP, () => null);
     await until(page, () => document.body.innerText.includes('לא התקבל שער מבנק ישראל'));
     await fillExample(page);
+    await page.select('#extraCost ~ select', 'USD'); // a dollar amount cannot be converted without a rate
     assert.match(await text(page, '.save .in'), /עלות - רווח -/);
     await fill(page, 'usdRate', '3.4');
     await press(page, 'שמירה');
@@ -111,6 +117,7 @@ export const scenarios = {
     assert.deepEqual([await value(page, 'stones-0-color'), await value(page, 'stones-0-clarity')], ['', '']);
     await fill(page, 'stones-0-color', 'כחול עמוק');
     await fill(page, 'extraCost', '50');
+    await fill(page, 'extraCostDetails', '');
     await press(page, 'שמירה');
     await page.waitForSelector('#extraCostDetails-err');
     await press(page, 'סכום כולל בלבד');
@@ -304,10 +311,10 @@ export const scenarios = {
     await press(page, 'עסקה חדשה', '.top');
     await fillExample(page, 'לקוחה לניהול');
     await press(page, '+ הוספת אבן');
-    await fillStone(page, 0, { quantity: '4', weight: '0.05', color: 'G' });
+    await fillStone(page, 0, { quantity: '4', weight: '0.05', color: 'G', cost: '1000' });
     await press(page, 'שמירה');
     await until(page, () => document.querySelector('h1')?.textContent === 'טבעת, לקוחה לניהול');
-    assert.match(await text(page, '.figures'), /10,000 ₪ עלות 6,179 ₪ רווח 3,821 ₪/);
+    assert.match(await text(page, '.figures'), /10,000 ₪ עלות 6,179 ₪ רווח 3,821 ₪ שיעור רווח 38.2%/);
     assert.match(await text(page, '.stones-table'), /יהלום, טבעי 4 0.05 קראט 0.20 קראט עגול G/);
     await page.click('[aria-label="דולרים"]');
     assert.match(await text(page, '.figures'), /\$2,959.46 עלות \$1,828.65 רווח \$1,130.81/);
@@ -414,7 +421,7 @@ export const scenarios = {
     await page.goto(base);
     await fill(page, 'f-text', 'חיפוש');
     assert.deepEqual(await names(page), ['חיפוש שלוש', 'חיפוש שתיים', 'חיפוש ארבע', 'חיפוש אחת']);
-    assert.equal(await text(page, '.sums'), 'סה"כ מחיר 40,000 ₪ סה"כ עלות 24,716 ₪ סה"כ רווח 15,284 ₪');
+    assert.equal(await text(page, '.sums'), 'סה"כ מחיר 40,000 ₪ סה"כ עלות 24,716 ₪ סה"כ רווח 15,284 ₪ (38.2%)');
     await fill(page, 'f-text', 'מתנה');
     assert.deepEqual(await names(page), ['חיפוש שתיים'], 'notes are searched');
     await fill(page, 'f-text', 'סוליטר שלוש');
@@ -432,7 +439,7 @@ export const scenarios = {
     await typeDate(page, 'f-to', '2025-03-31');
     await until(page, () => document.querySelectorAll('a.row').length === 2);
     assert.match(await text(page, '[role=status]'), /^2 מתוך \d+ עסקאות ניקוי$/);
-    assert.equal(await text(page, '.sums'), 'סה"כ מחיר 20,000 ₪ סה"כ עלות 12,358 ₪ סה"כ רווח 7,642 ₪');
+    assert.equal(await text(page, '.sums'), 'סה"כ מחיר 20,000 ₪ סה"כ עלות 12,358 ₪ סה"כ רווח 7,642 ₪ (38.2%)');
     await shot('search-desktop', { fullPage: false });
     await page.click('a.row');
     await press(page, 'חזרה לרשימה');
@@ -619,9 +626,9 @@ export const scenarios = {
     assert.match(await bar(), /עלות - רווח -/);
     await fill(page, 'goldCost', '2000 ₪');
     assert.match(await bar(), /עלות 2,000 ₪ רווח 8,000 ₪/);
-    await fill(page, 'laborCost', '3,5');
+    await fill(page, 'extraCost', '3,5');
     assert.match(await bar(), /עלות - רווח -/);
-    await fill(page, 'laborCost', '');
+    await fill(page, 'extraCost', '');
     await fill(page, 'goldWeight', '0,420');
     await press(page, '+ הוספת אבן');
     await fill(page, 'stones-0-weight', '0,305');
@@ -667,7 +674,7 @@ export const scenarios = {
   },
   async 'עיצוב: סכומים ותאריכים לא נשברים, ושם ארוך לא מרחיב את הדף'({ page, base, shot }) {
     const usd = (amount) => ({ amount, currency: 'USD' });
-    await put(base, { customerName: 'alexandra.rosenzweig-goldenberg@example.com', dealDate: '2026-12-17', price: usd(1234567), stonesCost: usd(1634567) });
+    await put(base, { customerName: 'alexandra.rosenzweig-goldenberg@example.com', dealDate: '2026-12-17', price: usd(1234567), extraCost: usd(1634567) });
     await mockRate(page);
     await page.setViewport(PHONE);
     await page.goto(base);
@@ -713,5 +720,103 @@ export const scenarios = {
     await page.goto(`${base}/nothing`);
     await press(page, 'חזרה לרשימה');
     await until(page, () => document.querySelector('h1')?.textContent === 'עסקאות');
+  },
+
+  async 'עלויות: זהב לגרם, תעודות, מי שהביא את הלקוח ושיעור רווח'({ page, base, shot }) {
+    await open(page, base);
+    await fillExample(page, 'עלויות חדשות');
+    await press(page, 'לגרם');
+    await fill(page, 'goldCost', '350'); // 350 ₪ x 4.2 g = 1,470 ₪
+    await until(page, () => document.body.innerText.includes('עלות הזהב: 1,470 ₪'));
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 0, { weight: '1', color: 'F', clarity: 'VS1', cost: '800' });
+    await press(page, 'יש תעודה לאבן');
+    await pick(page, 'stones-0-certificateTypeId', 'GIA');
+    await fill(page, 'stones-0-certificateNumber', '2141');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 1, { quantity: '3', weight: '0.4', shape: 'אובל' });
+    await pick(page, 'stones-1-stoneTypeId', 'רובי');
+    await fill(page, 'stones-1-weight', '0.4');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 2, { quantity: '2', weight: '0.25', shape: 'טיפה', color: 'G' });
+    assert.equal(await text(page, '.weights'), 'יהלום 1.50 קראט רובי 1.20 קראט');
+    await press(page, 'ניתנה תעודה לתכשיט');
+    await pick(page, 'certificateTypeId', 'IGI');
+    await fill(page, 'referrerName', 'רינה גולד');
+    await press(page, 'אחוז מהמחיר');
+    await fill(page, 'referralPercent', '5');
+    await until(page, () => document.body.innerText.includes('סכום: 500 ₪'));
+    // 1,470 + $800 x 3.379 (2,703.20) + 800 + 500 = 5,473.20
+    assert.equal(await text(page, '.save .in'), 'עלות 5,473.20 ₪ רווח 4,526.80 ₪ שיעור רווח 45.3% שמירה');
+    await shot('form-costs-desktop');
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    assert.deepEqual([deal.goldCostBasis, deal.goldCost.amount, deal.referralBasis, deal.referralPercent, deal.referrerName, deal.certificateTypeId], ['per_gram', 35_000, 'percent', 500, 'רינה גולד', 'cert-igi']);
+    assert.deepEqual([deal.stones[0].certificateTypeId, deal.stones[0].certificateNumber, deal.stones[1].hasCertificate], ['cert-gia', '2141', false]);
+    assert.match(await text(page, '.figures'), /שיעור רווח 45.3%/);
+    assert.match(await text(page, 'main'), /עלות הזהב 350 ₪ לגרם, סה"כ 1,470 ₪/);
+    assert.match(await text(page, 'main'), /למי שהביא את הלקוח: רינה גולד 5% מהמחיר, 500 ₪/);
+    assert.match(await text(page, '.stones-table'), /GIA 2141/);
+    await shot('deal-costs-desktop');
+    await press(page, 'חזרה לרשימה');
+    await fill(page, 'f-text', 'רינה');
+    await until(page, () => document.querySelectorAll('a.row').length === 1);
+    assert.match(await text(page, 'a.row .c1'), /יהלום 1.50 קראט רובי 1.20 קראט/);
+    assert.match(await text(page, 'a.row'), /45.3%/);
+    await shot('list-costs-desktop', { fullPage: false });
+  },
+  async 'מקלדת: חיצים ברשימה לא פותחים "+ הוספת חדש"'({ page, base }) {
+    await open(page, base);
+    await page.focus('#jewelryTypeId');
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
+    for (const key of ['End', 'PageDown', 'ArrowRight']) await page.keyboard.press(key);
+    assert.equal(await page.$('dialog'), null);
+    assert.notEqual(await value(page, 'jewelryTypeId'), '+');
+    assert.equal(await page.$eval('#jewelryTypeId', (e) => e.selectedOptions[0].text), 'צמיד'); // the last real value
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.$eval('#jewelryTypeId', (e) => e.selectedOptions[0].text), 'עגילים');
+    await pick(page, 'jewelryTypeId', '+ הוספת חדש'); // chosen on purpose, it still opens
+    await page.waitForSelector('dialog');
+  },
+  async 'טיוטה: כמה טיוטות נשמרות, ו"תכשיט נוסף" שורד רענון'({ page, base }) {
+    await open(page, base);
+    await fill(page, 'customerName', 'טיוטה ראשונה');
+    await page.goto(`${base}/deals/new`);
+    await page.waitForSelector('#customerName');
+    assert.equal(await value(page, 'customerName'), 'טיוטה ראשונה');
+    await press(page, 'התחלה מחדש');
+    await press(page, 'התחלה מחדש', 'dialog');
+    await until(page, () => document.querySelector('#customerName').value === '');
+    // A second tab: a new deal while the first draft is open elsewhere.
+    const other = await page.browserContext().newPage();
+    await mockRate(other);
+    await other.goto(`${base}/deals/new`);
+    await other.waitForSelector('#customerName');
+    await fill(page, 'customerName', 'טיוטה א');
+    await fill(other, 'customerName', 'טיוטה ב');
+    await other.close();
+    await page.goto(`${base}/deals/new`);
+    await page.waitForSelector('#customerName');
+    assert.equal(await value(page, 'customerName'), 'טיוטה ב'); // the newest
+    await until(page, () => document.body.innerText.includes('יש עוד טיוטה שלא נשמרה:'));
+    await page.$$eval('.note.draft button', (b) => b.find((x) => x.textContent.startsWith('טיוטה א')).click());
+    await until(page, () => document.querySelector('#customerName').value === 'טיוטה א');
+
+    const first = await put(base, { customerName: 'רענון אחרי תכשיט נוסף', dealDate: '2026-12-10' });
+    await page.goto(`${base}/deals/${first}`);
+    await press(page, 'תכשיט נוסף מאותה עסקה');
+    await page.waitForSelector('#customerName');
+    await page.reload();
+    await page.waitForSelector('#customerName');
+    assert.deepEqual([await value(page, 'customerName'), await value(page, 'dealDate')], ['רענון אחרי תכשיט נוסף', '2026-12-10']);
+    await until(page, () => document.body.innerText.includes('תכשיט נוסף מאותה עסקה. הלקוח, התאריך והשער מולאו.'));
+  },
+  async 'הגדרות: ארבע רשימות, כולל סוגי תעודה, ובלי כיבוי כשלא רץ ברקע'({ page, base, shot }) {
+    await page.setViewport(DESKTOP);
+    await page.goto(`${base}/settings`);
+    await until(page, () => [...document.querySelectorAll('.settings h3')].map((h) => h.textContent).join() === 'סוג תכשיט,סוג אבן,צורה,סוג תעודה');
+    assert.match(await text(page, '.cols'), /GIA.*IGI.*HRD.*GRS/);
+    assert.ok(!(await text(page, 'main')).includes('כיבוי המערכת'));
+    await shot('settings-desktop');
   },
 };

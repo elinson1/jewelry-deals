@@ -109,7 +109,7 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
                     <div className="d num">{formatDate(d.dealDate)}</div>
                     <div className="m"><span className="k">מחיר</span><Amount value={t.price} currency={currency} /></div>
                     <div className="m"><span className="k">עלות</span><Amount value={t.cost} currency={currency} /></div>
-                    <div className={`m ${loss ? 'loss' : 'profit'}`}><span className="k">{loss ? 'הפסד' : 'רווח'}</span><Amount value={t.profit} currency={currency} /><bdi dir="ltr" className="pct">{formatPercent(margin(t))}</bdi></div>
+                    <div className={`m ${loss ? 'loss' : 'profit'}`}><span className="k">{loss ? 'הפסד' : 'רווח'}</span><Amount value={t.profit} currency={currency} /><span dir="ltr" className="pct">{formatPercent(margin(t))}</span></div>
                   </Link>
                 );
               })}

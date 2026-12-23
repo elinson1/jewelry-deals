@@ -21,11 +21,13 @@ const local = ['--persist-to', DATA_DIR];
 const mode = ['--start', '--stop', '--serve'].find((m) => process.argv.includes(m));
 
 const isUp = (url = address) => fetch(`${url}/api/health`).then((r) => r.ok, () => false);
-const openBrowser = () => spawn('cmd', ['/c', 'start', '', address], { stdio: 'ignore', detached: true }).unref();
+// SYSTEM_QUIET=1 prints instead of opening the browser and message boxes, for checking start and stop automatically.
+const quiet = process.env.SYSTEM_QUIET === '1';
+const openBrowser = () => (quiet ? console.log(`OPEN ${address}`) : spawn('cmd', ['/c', 'start', '', address], { stdio: 'ignore', detached: true }).unref());
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function tell(text, problem = true) {
-  if (process.platform !== 'win32') return console[problem ? 'error' : 'log'](text);
+  if (quiet || process.platform !== 'win32') return console[problem ? 'error' : 'log'](text);
   // The text goes in an environment variable, so no quotes in it can break the command.
   const show = "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show($env:SYSTEM_MESSAGE, 'מערכת העסקאות', 'OK', $env:SYSTEM_ICON, 'Button1', 'RightAlign, RtlReading')";
   spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', show], { env: { ...process.env, SYSTEM_MESSAGE: text, SYSTEM_ICON: problem ? 'Error' : 'Information' }, windowsHide: true });
