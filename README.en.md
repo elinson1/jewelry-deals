@@ -2,7 +2,7 @@
 
 # Jewelry Deals Manager
 
-A web app for a small business that makes custom jewelry. The owner records every piece sold, from a phone or a computer, and sees right away how much it earned.
+A web app for a small business that makes custom jewelry. The owner records every piece sold, from a phone, an iPad or a computer, and sees right away how much it earned.
 
 The interface is in Hebrew, right to left, as the business works in Hebrew.
 
@@ -58,7 +58,7 @@ I worked in defined stages, and each stage was approved before moving on to the 
 3. **Choosing a cloud:** a comparison of Cloudflare and Google ([PDF](docs/2026-12-17-cloudflare-או-google.pdf)). Cloudflare was chosen for its built-in sign-in with an email code and no passwords to manage, a server that runs only on request with nothing to maintain, and low-cost photo storage.
 4. **Design:** a sketch for desktop and phone ([design-sketch.html](docs/design-sketch.html)), approved before building.
 5. **Build plan** ([build-plan.md](docs/build-plan.md)): 14 stages with review stops, and a log that records every decision.
-6. **Automated tests throughout:** 134 logic and server tests, and 33 scenarios that run in a real browser at desktop and phone sizes.
+6. **Automated tests throughout:** 153 logic and server tests, and 39 scenarios that run in a real browser at desktop, phone and iPad sizes.
 7. **QA by six agents:** each agent tested from a different angle (product, design and accessibility, correctness of the numbers, failures and operations, security, match to the spec), followed by one round of fixes. All findings and what was fixed: [QA report](docs/2026-12-17-דוח-qa.md).
 8. **Additions from feedback:** list totals, main photo choice, search in description and notes, group weight for stones, and selecting several jewelry types.
 
@@ -116,6 +116,6 @@ npm run build          # type check and build
 
 - ✔ Stages 1-12: all version 1 features, QA and additions from feedback.
 - ⏳ Stage 13: real use by the business owner, and fixes based on their feedback.
-- ☐ Stage 14: deploy to Cloudflare, protected sign-in (Cloudflare Access) and testing on a real phone.
+- ☐ Stage 14: deploy to Cloudflare, protected sign-in (Cloudflare Access) and testing on a real phone and iPad.
 
 All data in the project and in the screenshots is sample data.

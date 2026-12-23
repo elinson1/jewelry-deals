@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 export const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 export const DESKTOP = { width: 1240, height: 860 };
+/** iPad with a split screen, then iPad mini, iPad and iPad Pro 13", upright and on the side. */
+export const IPADS = [[590, 820], [744, 1133], [820, 1180], [1024, 1366], [1133, 744], [1180, 820]].map(([width, height]) => ({ width, height, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }));
 
 /** Answers rate requests without the internet. `reply` gets the date and returns a rate, or null for an outage. */
 export async function mockRate(page, reply = () => ({ rate: 33_790, date: '2026-12-16' })) {
@@ -50,6 +52,37 @@ export async function noSidewaysScroll(page) {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(scroll <= width, `the page is wider than the screen: ${scroll} > ${width}`);
 }
+/** What a page that fits the width can still get wrong on a touch screen: cut text, controls that overlap, are off the screen or are too small. */
+export const layoutProblems = (page) => page.evaluate(() => {
+  const found = [];
+  const scope = document.querySelector('dialog[open]') ?? document;
+  const name = (e) => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''} "${(e.getAttribute('aria-label') ?? e.innerText ?? '').trim().slice(0, 30)}"`;
+  const shown = (e) => e.offsetParent && e.getClientRects().length && !e.closest('.k');
+  const pen = document.createElement('canvas').getContext('2d');
+  const controls = [...scope.querySelectorAll('button, a[href], input:not([type=checkbox]), select, textarea, label.chk')].filter(shown);
+  for (const e of controls) {
+    const box = e.getBoundingClientRect(), style = getComputedStyle(e);
+    if (box.left < -0.5 || box.right > innerWidth + 0.5) found.push(`off the screen: ${name(e)}`);
+    if (box.height < 40 && !e.closest('.seg.small')) found.push(`${Math.round(box.height)}px high: ${name(e)}`);
+    if (e.matches('input, select, textarea') && parseFloat(style.fontSize) < 16) found.push(`Safari zooms in below 16px: ${name(e)}`);
+    pen.font = style.font;
+    const content = e.matches('select') ? e.selectedOptions[0]?.text : e.matches('input:not([type=date])') ? e.value || e.placeholder : '';
+    const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (content && pen.measureText(content).width > room + 1) found.push(`cut text "${content}": ${name(e)}`);
+  }
+  for (const e of [...scope.querySelectorAll('button, a.btn, td, th, dd, dt, label, .label, h1, h2, h3, .row > *')].filter(shown)) {
+    if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && getComputedStyle(e).display !== 'inline') found.push(`content wider than its place: ${name(e)}`);
+  }
+  // The save bar floats over the page on purpose.
+  const flat = controls.filter((e) => !e.closest('.save, .fab, .panel'));
+  flat.forEach((a, i) => flat.slice(i + 1).forEach((b) => {
+    if (a.contains(b) || b.contains(a)) return;
+    const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+    const wide = Math.min(x.right, y.right) - Math.max(x.left, y.left), high = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+    if (wide > 1 && high > 1) found.push(`overlap ${Math.round(wide)}x${Math.round(high)}: ${name(a)} / ${name(b)}`);
+  }));
+  return [...new Set(found)];
+});
 const pictures = ['רשימה-מחשב', 'טופס-מחשב-1', 'טופס-טלפון-1'].map((n) => fileURLToPath(new URL(`../../docs/design-sketch/${n}.png`, import.meta.url)));
 export async function addPhotos(page, count) {
   const before = (await page.$$('.photos li')).length;

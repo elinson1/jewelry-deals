@@ -32,7 +32,7 @@ bdi, .num { font-variant-numeric: tabular-nums; }
 .seg button[aria-pressed=true] { background: var(--accent); color: #fff; font-weight: 500; }
 .seg button:focus-visible { outline-offset: -4px; }
 .seg.small { margin-top: 2px; }
-.seg.small button { min-width: 0; padding: 4px 10px; font-size: 14px; color: var(--ink); }
+.seg.small button { min-width: 0; white-space: nowrap; padding: 4px 10px; font-size: 14px; color: var(--ink); }
 .seg.small button[aria-pressed=true] { color: #fff; }
 
 input, select, textarea { width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid var(--field); border-radius: 7px; background-color: #fff; }
@@ -120,6 +120,7 @@ a.row:focus-visible { outline-offset: -4px; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 24px; }
 .facts dt { font-size: 14px; color: var(--soft); }
 .facts dd { overflow-wrap: anywhere; white-space: pre-line; }
+.facts bdi { white-space: nowrap; } /* keeps the currency sign with its amount */
 .facts .wide { grid-column: 1 / -1; }
 .stones-table { width: 100%; border-collapse: collapse; }
 .stones-table th, .stones-table td { text-align: start; padding: 9px 0 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -175,7 +176,7 @@ dialog .acts { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
   .row { grid-template-columns: 64px 1.2fr 1fr 80px repeat(3, minmax(min-content, 84px)); gap: 0 12px; padding: 12px; font-size: 15px; }
   .row .ph { width: 64px; height: 64px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) { /* phones, and an iPad with a split screen; an iPad mini (744) gets the wide layout */
   .top { flex-wrap: wrap; padding: 10px 16px; gap: 8px; min-height: 60px; }
   .top h1 { font-size: 19px; }
   .top .btn { padding: 6px 12px; font-size: 15px; }

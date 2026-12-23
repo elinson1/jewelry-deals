@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { sampleDeal } from '../sample.ts';
-import { addPhotos, DESKTOP, fill, fillExample, fillStone, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
+import { addPhotos, DESKTOP, fill, fillExample, fillStone, IPADS, layoutProblems, mockRate, noSidewaysScroll, PHONE, pick, press, setDate, text, until, value } from './helpers.mjs';
 
 const open = async (page, base, size = DESKTOP, reply) => {
   await page.setViewport(size);
@@ -39,6 +39,20 @@ const typeDate = (page, id, date) => page.$eval(`#${id}`, (e, v) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
   e.dispatchEvent(new Event('input', { bubbles: true }));
 }, date);
+
+/** Checks the open screen in every iPad size, without reloading it. */
+const onEveryIpad = async (page, shot, name) => {
+  const problems = [];
+  for (const size of IPADS) {
+    await page.setViewport(size);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await noSidewaysScroll(page);
+    problems.push(...(await layoutProblems(page)).map((p) => `${name} ${size.width}: ${p}`));
+    await shot(`ipad-${name}-${size.width}`);
+  }
+  await page.setViewport(IPADS[2]);
+  assert.deepEqual(problems, []);
+};
 
 export const scenarios = {
   async 'טופס: עסקה מלאה ממחשב'({ page, base, shot }) {
@@ -681,7 +695,7 @@ export const scenarios = {
     await page.waitForSelector('a.row');
     for (const currency of ['דולרים', 'שקלים']) {
       await page.click(`[aria-label="${currency}"]`);
-      for (const width of [320, 360, 375, 390, 768, 820, 1024, 1240]) {
+      for (const width of [320, 360, 375, 390, 590, 744, 768, 820, 1024, 1240]) {
         await page.setViewport({ width, height: 800 });
         await noSidewaysScroll(page);
         const broken = await page.$$eval('.row bdi, .row .d', (x) => x.filter((e) => e.offsetParent && e.getClientRects().length && e.getBoundingClientRect().height > 30).map((e) => e.textContent));
@@ -753,6 +767,7 @@ export const scenarios = {
     const deal = await saved(page, base);
     assert.deepEqual([deal.goldCostBasis, deal.goldCost.amount, deal.referralBasis, deal.referralPercent, deal.referrerName, deal.certificateTypeId], ['per_gram', 35_000, 'percent', 500, 'רינה גולד', 'cert-igi']);
     assert.deepEqual([deal.stones[0].certificateTypeId, deal.stones[0].certificateNumber, deal.stones[1].hasCertificate], ['cert-gia', '2141', false]);
+    await page.waitForSelector('.figures');
     assert.match(await text(page, '.figures'), /שיעור רווח 45.3%/);
     assert.match(await text(page, 'main'), /עלות הזהב 350 ₪ לגרם, סה"כ 1,470 ₪/);
     assert.match(await text(page, 'main'), /למי שהביא את הלקוח: רינה גולד 5% מהמחיר, 500 ₪/);
@@ -818,5 +833,51 @@ export const scenarios = {
     assert.match(await text(page, '.cols'), /GIA.*IGI.*HRD.*GRS/);
     assert.ok(!(await text(page, 'main')).includes('כיבוי המערכת'));
     await shot('settings-desktop');
+  },
+  async 'אייפד: טופס מלא, הודעות שגיאה, כרטיס ותמונה גדולה'({ page, base, shot }) {
+    await open(page, base, IPADS[2]);
+    await press(page, '+ הוספת אבן');
+    await press(page, 'שמירה');
+    await page.waitForSelector('[aria-invalid=true]');
+    await onEveryIpad(page, shot, 'errors');
+    await fillExample(page, 'אייפד');
+    await press(page, 'לגרם');
+    await fillStone(page, 0, { quantity: '12', weight: '1.25', color: 'F', clarity: 'VS1', cost: '1800', perCarat: true });
+    await press(page, 'יש תעודה לאבן');
+    await pick(page, 'stones-0-certificateTypeId', 'GIA');
+    await fill(page, 'stones-0-certificateNumber', '2141438167');
+    await press(page, '+ הוספת אבן');
+    await fillStone(page, 1, { quantity: '3', weight: '0.4', shape: 'אובל' });
+    await press(page, 'ניתנה תעודה לתכשיט');
+    await pick(page, 'certificateTypeId', 'IGI');
+    await fill(page, 'referrerName', 'רינה גולד');
+    await press(page, 'אחוז מהמחיר');
+    await fill(page, 'referralPercent', '5');
+    await addPhotos(page, 3);
+    assert.ok(await page.$$eval('.pickers button', (b) => b.some((x) => x.textContent === 'צילום' && x.offsetParent)), 'an iPad has a camera button');
+    await onEveryIpad(page, shot, 'form');
+    await press(page, 'שמירה');
+    await saved(page, base);
+    await until(page, () => [...document.querySelectorAll('.gallery img')].filter((i) => i.naturalWidth > 0).length === 3);
+    await onEveryIpad(page, shot, 'deal');
+    await page.click('.gallery button');
+    await until(page, () => document.querySelector('dialog.large img')?.naturalWidth > 0);
+    await onEveryIpad(page, shot, 'photo');
+  },
+  async 'אייפד: רשימה, סינון והגדרות'({ page, base, shot }) {
+    await put(base, { customerName: 'אייפד רשימה' });
+    const gone = await put(base, { customerName: 'אייפד פח מחזור' });
+    await fetch(`${base}/api/deals/${gone}`, { method: 'DELETE' });
+    await page.setViewport(IPADS[2]);
+    await mockRate(page);
+    await page.goto(base);
+    await page.waitForSelector('a.row');
+    await onEveryIpad(page, shot, 'list');
+    await page.click('#f-type');
+    await page.waitForSelector('#f-types');
+    await onEveryIpad(page, shot, 'filter');
+    await page.goto(`${base}/settings`);
+    await until(page, () => document.querySelectorAll('.settings h3').length === 4 && document.body.innerText.includes('אייפד פח מחזור'));
+    await onEveryIpad(page, shot, 'settings');
   },
 };

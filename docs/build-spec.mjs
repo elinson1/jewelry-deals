@@ -14,7 +14,7 @@ const inline = (t) => t.split(/(`[^`]+`)/).map((part) => part.startsWith('`')
       .replace(/🔹/g, '<span class="prop">הצעה</span>')).join('');
 
 const diagram = `<figure class="arch" aria-label="תרשים ארכיטקטורה">
-<div class="node"><b>טלפון או מחשב</b><span>דפדפן</span></div><div class="arrow"></div>
+<div class="node"><b>טלפון, אייפד או מחשב</b><span>דפדפן</span></div><div class="arrow"></div>
 <div class="node"><b>Cloudflare Access</b><span>כניסה עם קוד למייל</span></div><div class="arrow"></div>
 <div class="node main"><b>Cloudflare Worker</b><span>אתר + API</span></div><div class="arrow"></div>
 <div class="stack"><div class="node"><b>D1</b><span>נתונים</span></div><div class="node"><b>R2</b><span>תמונות</span></div><div class="node ext"><b>בנק ישראל</b><span>שער יציג</span></div></div>
