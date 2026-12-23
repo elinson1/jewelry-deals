@@ -5,8 +5,8 @@ import { dealsWorkbook } from '../src/excel.ts';
 import { sampleDeal } from './sample.ts';
 
 const value = (id: string, name: string) => ({ id, name, isHidden: false, isSystem: false });
-const lists: Lists = { jewelry_type: [value('type-ring', 'טבעת')], stone_type: [value('stone-diamond', 'יהלום')], shape: [value('shape-round', 'עגול')], certificate_type: [value('cert-gia', 'GIA')] };
-const deal = (change = {}): Deal => ({ ...sampleDeal(change), id: 'x1', photos: ['p'], createdAt: '', updatedAt: '' });
+const lists: Lists = { jewelry_type: [value('type-ring', 'טבעת')], stone_type: [value('stone-diamond', 'יהלום')], shape: [value('shape-round', 'עגול')], certificate_type: [value('cert-gia', 'GIA')], customer_source: [value('source-google', 'גוגל')] };
+const deal = (change = {}): Deal => ({ customerId: 'c1', referrerId: '', ...sampleDeal(change), id: 'x1', photos: ['p'], createdAt: '', updatedAt: '' });
 
 /** Reads a sheet back as title -> value for each row. */
 function read(file: Uint8Array, n: number) {

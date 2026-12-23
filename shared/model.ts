@@ -25,7 +25,7 @@ export type RateSource = 'boi' | 'manual';
 /** Fixed list value: the color and clarity options depend on it. */
 export const DIAMOND_ID = 'stone-diamond';
 
-export const LIST_KINDS = ['jewelry_type', 'stone_type', 'shape', 'certificate_type'] as const;
+export const LIST_KINDS = ['jewelry_type', 'stone_type', 'shape', 'certificate_type', 'customer_source'] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
 export interface ListValue {
   id: string;
@@ -33,7 +33,9 @@ export interface ListValue {
   isHidden: boolean;
   isSystem: boolean;
 }
-export const LIST_NAMES: Record<ListKind, string> = { jewelry_type: 'סוג תכשיט', stone_type: 'סוג אבן', shape: 'צורה', certificate_type: 'סוג תעודה' };
+export const LIST_NAMES: Record<ListKind, string> = { jewelry_type: 'סוג תכשיט', stone_type: 'סוג אבן', shape: 'צורה', certificate_type: 'סוג תעודה', customer_source: 'איך הלקוח הגיע' };
+/** Fixed list value: chosen by itself when a referrer is recorded. */
+export const REFERRAL_SOURCE_ID = 'source-referral';
 export const MAX_LIST_NAME = 50;
 
 /** Characters that cannot be seen, such as the direction marks that come along when text is copied from chat apps. */
@@ -89,6 +91,9 @@ export interface StoneInput {
 
 export interface DealInput {
   dealDate: string;
+  /** The customer's card. Empty or missing when only a name was typed: the server finds the card with that name, or makes one. */
+  customerId?: string;
+  /** When there is an id, the name on the card is what counts. */
   customerName: string;
   notes: string;
   isPartOfLargerDeal: boolean;
@@ -106,6 +111,8 @@ export interface DealInput {
   referralCost: Money | null;
   /** x 100, so 1050 is 10.5%. */
   referralPercent: number | null;
+  /** The card of whoever brought the customer, like customerId. */
+  referrerId?: string;
   referrerName: string;
   usdRate: number;
   /** Publication date of the Bank of Israel rate; null when typed by hand. */
@@ -127,8 +134,29 @@ export const MAX_PHOTOS = 10;
 
 export interface Deal extends DealInput {
   id: string;
+  customerId: string;
+  /** Empty when nobody is recorded. */
+  referrerId: string;
   /** Photo ids. The first one is the main photo. */
   photos: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomerInput {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  /** Empty when not chosen. */
+  sourceId: string;
+  /** The customer prefers not to give details, so nothing reminds to ask. */
+  detailsWaived: boolean;
+}
+export interface Customer extends CustomerInput {
+  id: string;
+  /** Who brought this customer. Usually one. The other direction is found by looking for this id in the other cards. */
+  referrerIds: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -138,12 +166,13 @@ export interface DeletedDeal extends Deal {
   deletedAt: string;
 }
 
-export const BACKUP_TABLES = ['list_values', 'certificate_types', 'deals', 'stones', 'photos'] as const; // each refers only to earlier ones
+export const BACKUP_TABLES = ['list_values', 'certificate_types', 'customer_sources', 'customers', 'customer_referrals', 'deals', 'stones', 'photos'] as const; // each refers only to earlier ones
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 /** The content of data.json in a backup file: the tables exactly as they are stored. */
 export interface Backup {
-  /** 1: before certificate types and the cost changes of 2026-12-23. Restoring it upgrades the rows. */
-  format: 1 | 2;
+  /** 1: before certificate types and the cost changes of 2026-12-23. 2: before customer cards.
+   *  Restoring either one upgrades the rows. */
+  format: 1 | 2 | 3;
   createdAt: string;
   tables: Record<BackupTable, Record<string, string | number | null>[]>;
 }

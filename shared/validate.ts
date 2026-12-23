@@ -1,6 +1,6 @@
 import {
   cleanName, CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_COST_BASIS, GOLD_KARATS, REFERRAL_BASIS, STONE_COST_BASIS, STONE_ORIGINS, WEIGHT_FOR,
-  type DealInput, type FieldErrors, type Money, type StoneInput,
+  type CustomerInput, type DealInput, type FieldErrors, type Money, type StoneInput,
 } from './model.ts';
 
 // 10 million per amount and a rate of up to 100 keep every calculation exact.
@@ -58,6 +58,9 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
   else if (!isRealDate(d.dealDate) || d.dealDate < '2000-01-01') errors.dealDate = 'התאריך אינו תקין';
   else if (d.dealDate > today) errors.dealDate = 'אי אפשר לבחור תאריך עתידי';
   text(d, 'customerName', 100, 'customerName', true);
+  for (const [key, path] of [['customerId', 'customerName'], ['referrerId', 'referrerName']] as const) {
+    if (d[key] !== undefined && (typeof d[key] !== 'string' || d[key].length > 50)) errors[path] = CHOOSE;
+  }
   text(d, 'notes', 2000);
   if (typeof d.isPartOfLargerDeal !== 'boolean') errors.isPartOfLargerDeal = CHOOSE;
 
@@ -82,7 +85,7 @@ export function validateDeal(value: unknown, today = todayInIsrael()): FieldErro
     if (v !== null && v !== undefined && !isInt(v, 0, 10_000)) errors.referralPercent = 'צריך להזין אחוז בין 0 ל-100, עד 2 ספרות אחרי נקודה, למשל 10 או 7.5';
   } else if (d.referralBasis === 'amount') money('referralCost', 0, false);
   else errors.referralBasis = CHOOSE;
-  text(d, 'referrerName', 100);
+  if (!errors.referrerName) text(d, 'referrerName', 100);
 
   if (typeof d.jewelryTypeId !== 'string' || !d.jewelryTypeId) errors.jewelryTypeId = CHOOSE;
   text(d, 'description', 2000);
@@ -125,6 +128,7 @@ export function cleanDeal(d: DealInput): DealInput {
   const percent = d.referralBasis === 'percent';
   return {
     dealDate: d.dealDate,
+    customerId: d.customerId ?? '',
     customerName: cleanName(d.customerName),
     notes: d.notes.trim(),
     isPartOfLargerDeal: d.isPartOfLargerDeal,
@@ -138,6 +142,7 @@ export function cleanDeal(d: DealInput): DealInput {
     referralBasis: d.referralBasis,
     referralCost: percent ? null : money(d.referralCost),
     referralPercent: percent ? d.referralPercent ?? null : null,
+    referrerId: d.referrerId ?? '',
     referrerName: cleanName(d.referrerName),
     usdRate: d.usdRate,
     usdRateDate: d.usdRateSource === 'boi' ? d.usdRateDate : null,
@@ -161,3 +166,26 @@ export function cleanDeal(d: DealInput): DealInput {
     }),
   };
 }
+
+/** The rules of a customer card. Only the name is required. */
+export function validateCustomer(value: unknown): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!isObj(value)) return { form: 'הנתונים שנשלחו אינם תקינים' };
+  const long = (key: string, max: number) => {
+    const v = value[key];
+    if (typeof v !== 'string') errors[key] = REQUIRED;
+    else if (v.trim().length > max) errors[key] = `אפשר לכתוב עד ${max} תווים`;
+    return errors[key] ? '' : cleanName(v as string);
+  };
+  if (!long('name', 100) && !errors.name) errors.name = REQUIRED;
+  const phone = long('phone', 30), email = long('email', 200);
+  if (phone && (!/^[\d\s+().*\-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7)) errors.phone = 'צריך להזין מספר טלפון, למשל 050-1234567';
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'צריך להזין כתובת מייל, למשל name@example.com';
+  long('address', 300);
+  if (typeof value.sourceId !== 'string') errors.sourceId = CHOOSE;
+  if (typeof value.detailsWaived !== 'boolean') errors.detailsWaived = CHOOSE;
+  return errors;
+}
+export const cleanCustomer = (c: CustomerInput): CustomerInput => ({
+  name: cleanName(c.name), phone: cleanName(c.phone), email: cleanName(c.email), address: cleanName(c.address), sourceId: c.sourceId, detailsWaived: c.detailsWaived,
+});

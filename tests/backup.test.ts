@@ -10,7 +10,7 @@ type Server = Awaited<ReturnType<typeof startServer>>;
 let s: Server;
 beforeAll(async () => { s = await startServer(); });
 afterAll(() => s.stop());
-beforeEach(async () => { await s.db.prepare('DELETE FROM deals').run(); });
+beforeEach(async () => { for (const t of ['deals', 'customers']) await s.db.prepare(`DELETE FROM ${t}`).run(); });
 const ID = 'a1b2c3d4-0000-4000-8000-000000000001', ID2 = 'a1b2c3d4-0000-4000-8000-000000000002';
 const PHOTO = 'b1b2c3d4-0000-4000-8000-000000000001', PHOTO2 = 'b1b2c3d4-0000-4000-8000-000000000002';
 const jpeg = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, n]);
@@ -55,7 +55,7 @@ it('אחרי 30 יום העסקה נמחקת לצמיתות עם התמונות,
 it('שחזור גיבוי למערכת ריקה מחזיר את כל הנתונים והתמונות', async () => {
   const type = (await s.call('POST', '/lists/jewelry_type', { name: 'סיכה' })).body.id;
   await s.call('PATCH', '/lists/shape/shape-heart', { isHidden: true });
-  await s.call('PUT', `/deals/${ID}`, sampleDeal({ jewelryTypeId: type, notes: 'שורה\n"שנייה" 😀' }));
+  await s.call('PUT', `/deals/${ID}`, sampleDeal({ jewelryTypeId: type, referrerName: 'רינה', notes: 'שורה\n"שנייה" 😀' }));
   await addPhoto(ID, PHOTO, 1);
   await addPhoto(ID, PHOTO2, 7);
   await s.call('PUT', `/deals/${ID2}`, sampleDeal());
@@ -67,7 +67,7 @@ it('שחזור גיבוי למערכת ריקה מחזיר את כל הנתונ�
   const empty = await startServer();
   try {
     expect(await restoreBackup(zip, empty.env)).toEqual({ deals: 2, stones: 4, photos: 2, missingPhotos: 0 });
-    for (const path of ['/deals', '/lists', '/trash']) expect((await empty.call('GET', path)).body).toEqual((await s.call('GET', path)).body);
+    for (const path of ['/deals', '/lists', '/trash', '/customers']) expect((await empty.call('GET', path)).body).toEqual((await s.call('GET', path)).body);
     for (const path of [PHOTO, PHOTO2, `${PHOTO2}?size=small`]) {
       expect(await (await empty.raw(`/photos/${path}`)).arrayBuffer()).toEqual(await (await s.raw(`/photos/${path}`)).arrayBuffer());
     }
@@ -85,9 +85,9 @@ it('גיבוי ישן, מלפני 2026-12-23, משוחזר כמו שמסד הנ�
   const backup = (await s.call('GET', '/backup')).body;
   // Format 1: weight_each, a stones cost and a labor cost for the whole deal, and none of the columns added since.
   backup.format = 1;
-  delete backup.tables.certificate_types;
-  backup.tables.deals = backup.tables.deals.map(({ certificate_type_id, gold_cost_basis, referral_basis, referral_cost_amount, referral_cost_currency, referral_percent, referrer_name, ...row }: Record<string, unknown>) =>
-    ({ ...row, stones_cost_amount: 100_000, stones_cost_currency: 'USD', labor_cost_amount: 30_000, labor_cost_currency: 'ILS' }));
+  for (const t of ['certificate_types', 'customers', 'customer_sources', 'customer_referrals']) delete backup.tables[t];
+  backup.tables.deals = backup.tables.deals.map(({ certificate_type_id, gold_cost_basis, referral_basis, referral_cost_amount, referral_cost_currency, referral_percent, referrer_id, customer_id, ...row }: Record<string, unknown>) =>
+    ({ ...row, customer_name: 'נועה לוי', stones_cost_amount: 100_000, stones_cost_currency: 'USD', labor_cost_amount: 30_000, labor_cost_currency: 'ILS' }));
   backup.tables.stones = backup.tables.stones.map(({ weight, weight_for, cost_amount, cost_currency, cost_basis, has_certificate, certificate_type_id, certificate_number, ...row }: Record<string, unknown>) => ({ ...row, weight_each: weight }));
   const { parts } = await buildBackup(backup, undefined, get(s));
   const empty = await startServer();
@@ -99,6 +99,29 @@ it('גיבוי ישן, מלפני 2026-12-23, משוחזר כמו שמסד הנ�
     // $1,000 at 3.379 joins the extra costs of 100 ₪. The labor cost is gone.
     expect((await empty.call('GET', `/deals/${NO_STONES}`)).body).toMatchObject({ extraCost: { amount: 347_900, currency: 'ILS' }, extraCostDetails: 'תעודה ואריזה, עלות אבנים' });
     expect((await empty.call('GET', '/lists')).body.certificate_type.map((v: { name: string }) => v.name)).toEqual(['GIA', 'IGI', 'HRD', 'GRS']);
+  } finally {
+    await empty.stop();
+  }
+});
+it('גיבוי מלפני כרטיסי הלקוח מקבל כרטיסים בשחזור', async () => {
+  await s.call('PUT', `/deals/${ID}`, sampleDeal({ referrerName: 'רינה' }));
+  await s.call('PUT', `/deals/${ID2}`, sampleDeal({ customerName: 'רינה' }));
+  const before = (await s.call('GET', '/deals')).body;
+  const backup = (await s.call('GET', '/backup')).body;
+  backup.format = 2;
+  for (const t of ['customers', 'customer_sources', 'customer_referrals']) delete backup.tables[t];
+  const name = (id: string) => before.find((d: Deal) => d.id === id);
+  backup.tables.deals = backup.tables.deals.map(({ customer_id, referrer_id, ...row }: Record<string, string>) => ({ ...row, customer_name: name(row.id!).customerName, referrer_name: name(row.id!).referrerName }));
+  const { parts } = await buildBackup(backup, undefined, get(s));
+  const empty = await startServer();
+  try {
+    await restoreBackup(await join(parts), empty.env);
+    const cards = (await empty.call('GET', '/customers')).body;
+    expect(cards.map((c: { name: string }) => c.name)).toEqual(['נועה לוי', 'רינה']);
+    expect(cards[0]).toMatchObject({ referrerIds: [cards[1].id], sourceId: 'source-referral' });
+    const after = (await empty.call('GET', `/deals/${ID}`)).body;
+    expect(after).toEqual({ ...name(ID), customerId: cards[0].id, referrerId: cards[1].id });
+    expect((await empty.call('GET', '/lists')).body.customer_source).toHaveLength(6);
   } finally {
     await empty.stop();
   }

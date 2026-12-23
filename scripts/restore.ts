@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { strFromU8, unzipSync } from 'fflate';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
-import { BACKUP_TABLES, type Backup } from '../shared/model.ts';
+import { BACKUP_TABLES, normalizeName, REFERRAL_SOURCE_ID, type Backup } from '../shared/model.ts';
 
 type Rows = Backup['tables'];
 type Row = Rows['deals'][number];
@@ -34,7 +34,31 @@ export function upgradeOldBackup(tables: Partial<Rows>): Rows {
       extra_cost_details: row.extra_cost_details ? `${row.extra_cost_details}, עלות אבנים` : 'עלות אבנים',
     };
   });
-  return { list_values: tables.list_values ?? [], certificate_types: [], deals, stones, photos: tables.photos ?? [] };
+  return { ...NO_CUSTOMERS, list_values: tables.list_values ?? [], certificate_types: [], deals, stones, photos: tables.photos ?? [] };
+}
+
+const NO_CUSTOMERS = { customer_sources: [], customers: [], customer_referrals: [] };
+
+/** A backup made before customer cards gets the changes of migration 0007: a card for every name, and the referral that the first deal names. */
+export function addCustomerCards(tables: Rows): Rows {
+  const cards = new Map<string, Row>();
+  const card = (name: string, at: Row[string]) => {
+    const key = normalizeName(name);
+    if (!cards.has(key)) cards.set(key, { id: crypto.randomUUID(), name, source_id: null, created_at: at!, updated_at: at! });
+    return cards.get(key)!;
+  };
+  const referrals = new Map<Row, Row>();
+  const byDate = (a: Row, b: Row) => [a.deal_date, a.created_at].join().localeCompare([b.deal_date, b.created_at].join());
+  const deals = tables.deals.toSorted(byDate).map(({ customer_name, referrer_name, ...row }): Row => {
+    const customer = card(customer_name as string, row.created_at!);
+    const referrer = referrer_name ? card(referrer_name as string, row.created_at!) : null;
+    if (referrer && referrer !== customer && !referrals.has(customer)) {
+      customer.source_id = REFERRAL_SOURCE_ID;
+      referrals.set(customer, { customer_id: customer.id!, referrer_id: referrer.id!, created_at: row.created_at! });
+    }
+    return { ...row, customer_id: customer.id!, referrer_id: referrer?.id ?? null };
+  });
+  return { ...tables, ...NO_CUSTOMERS, deals, customers: [...cards.values()], customer_referrals: [...referrals.values()] };
 }
 
 /** Compares every file with the checksum written in the zip. The unzip library does not, so a damaged backup could restore wrong amounts. */
@@ -59,9 +83,9 @@ export async function restoreBackup(zip: Uint8Array, { DB, PHOTOS }: { DB: D1Dat
   if (!files['data.json']) throw new Error('This is not a backup file: data.json is missing');
   checkFiles(zip, files);
   const { format, tables: stored } = JSON.parse(strFromU8(files['data.json'])) as Backup;
-  if (format !== 1 && format !== 2) throw new Error(`Unknown backup format: ${format}`);
-  const tables = format === 1 ? upgradeOldBackup(stored) : stored;
-  if (await DB.prepare('SELECT count(*) AS n FROM deals').first('n')) throw new Error('The system already has deals. A backup is restored only into an empty system.');
+  if (format !== 1 && format !== 2 && format !== 3) throw new Error(`Unknown backup format: ${format}`);
+  const tables = format === 3 ? stored : addCustomerCards(format === 1 ? upgradeOldBackup(stored) : stored);
+  if (await DB.prepare('SELECT (SELECT count(*) FROM deals) + (SELECT count(*) FROM customers) AS n').first('n')) throw new Error('The system already has deals or customers. A backup is restored only into an empty system.');
 
   const photos = tables.photos.filter((p) => files[`photos/${p.file_key}`] && files[`photos/${p.thumb_key}`]);
   for (const key of photos.flatMap((p) => [p.file_key, p.thumb_key] as string[])) {
@@ -69,8 +93,8 @@ export async function restoreBackup(zip: Uint8Array, { DB, PHOTOS }: { DB: D1Dat
   }
   // All the data goes in one batch after the files. If anything fails the system stays empty, and it is safe to run again.
   const rows = { ...tables, photos };
-  // An old backup has no certificate types, so the ones the system starts with stay.
-  const emptied = format === 1 ? ['list_values'] : ['list_values', 'certificate_types'];
+  // A list that an old backup does not have keeps the values the system starts with.
+  const emptied = ['list_values', 'certificate_types', 'customer_sources'].slice(0, format);
   await DB.batch([...emptied.map((t) => DB.prepare(`DELETE FROM ${t}`)), ...BACKUP_TABLES.flatMap((table) => rows[table].map((row) => {
     const columns = Object.keys(row);
     if (columns.some((c) => !/^[a-z_]+$/.test(c))) throw new Error(`Unexpected column in ${table}`);

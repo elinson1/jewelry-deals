@@ -4,7 +4,7 @@ import type { Deal, Lists } from '../shared/model.ts';
 import { sampleDeal } from './sample.ts';
 
 const type = (id: string, name: string) => ({ id, name, isHidden: false, isSystem: false });
-const lists: Lists = { jewelry_type: [type('r', 'טבעת'), type('w', 'טבעת נישואין'), type('e', 'עגילים')], stone_type: [], shape: [], certificate_type: [] };
+const lists: Lists = { jewelry_type: [type('r', 'טבעת'), type('w', 'טבעת נישואין'), type('e', 'עגילים')], stone_type: [], shape: [], certificate_type: [], customer_source: [] };
 const deals = [
   ['1', 'נועה כהן', 'r', '2026-12-10', 'סוליטר קלאסי', ''],
   ['2', 'Dana Cohen', 'w', '2026-11-30', '', 'ביקשה אריזת מתנה'],

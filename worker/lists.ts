@@ -2,15 +2,15 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { cleanName, normalizeName, type DealInput, type FieldErrors, type ListKind, type Lists } from '../shared/model.ts';
 import type { Row } from './deals.ts';
 
-/** Certificate types have a table of their own, with the same columns (see migration 0006). */
-const table = (kind: ListKind) => (kind === 'certificate_type' ? 'certificate_types' : 'list_values');
+/** Certificate types and customer sources have tables of their own, with the same columns (see migration 0006). */
+const table = (kind: ListKind) => (kind === 'certificate_type' ? 'certificate_types' : kind === 'customer_source' ? 'customer_sources' : 'list_values');
 
 export async function getLists(db: D1Database): Promise<Lists> {
-  const [main, certificates] = await db.batch<Row>(['list_values', 'certificate_types'].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY position, created_at`)));
-  const results = [...main!.results, ...certificates!.results];
+  const tables = await db.batch<Row>(['list_values', 'certificate_types', 'customer_sources'].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY position, created_at`)));
+  const results = tables.flatMap((t) => t.results);
   const of = (kind: ListKind) => results.filter((r) => r.kind === kind)
     .map((r) => ({ id: r.id as string, name: r.name as string, isHidden: r.is_hidden === 1, isSystem: r.is_system === 1 }));
-  return { jewelry_type: of('jewelry_type'), stone_type: of('stone_type'), shape: of('shape'), certificate_type: of('certificate_type') };
+  return { jewelry_type: of('jewelry_type'), stone_type: of('stone_type'), shape: of('shape'), certificate_type: of('certificate_type'), customer_source: of('customer_source') };
 }
 
 /** Adds a value, or brings back the existing one with the same name. Returns its id. */
