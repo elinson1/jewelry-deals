@@ -1,9 +1,10 @@
 import { strToU8, zipSync } from 'fflate';
 import {
   GOLD_COLORS, GOLD_COST_BASIS, REFERRAL_BASIS, STONE_COST_BASIS, STONE_ORIGINS, stoneWeights, weightsByType, WEIGHT_FOR,
-  type Currency, type Deal, type Lists, type Money,
+  type Currency, type Customer, type Deal, type Lists, type Money,
 } from '../shared/model.ts';
 import { costParts, margin, totals } from '../shared/money.ts';
+import { byIds, referredBy } from './customers.ts';
 import { caratText, nameOf } from './format.ts';
 
 type Style = 'text' | 'head' | 'date' | 'money' | 'rate' | 'gold' | 'carat' | 'whole' | 'percent';
@@ -108,6 +109,27 @@ export function dealsWorkbook(deals: Deal[], lists: Lists): Uint8Array<ArrayBuff
     ['עסקאות', sheet(dealColumns(lists), deals)],
     ['אבנים', sheet(stoneColumns(lists), deals.flatMap((deal) => deal.stones.map((stone) => ({ deal, stone }))))],
   ]);
+}
+
+/** One row per customer: the only file with contact details. `all` is needed for the names of referrers who are not in the rows. */
+export function customersWorkbook(rows: Customer[], all: Customer[], deals: Deal[], lists: Lists): Uint8Array<ArrayBuffer> {
+  const own = (c: Customer) => deals.filter((d) => d.customerId === c.id);
+  const sum = (c: Customer, of: 'price' | 'profit') => own(c).reduce((n, d) => n + totals(d, 'ILS')[of], 0) / 100;
+  const names = (list: Customer[]) => list.map((c) => c.name).join(', ');
+  return workbook([['לקוחות', sheet<Customer>([
+    { title: 'שם', width: 24, value: (c) => c.name },
+    { title: 'טלפון', width: 18, value: (c) => c.phone },
+    { title: 'מייל', width: 28, value: (c) => c.email },
+    { title: 'כתובת', width: 32, value: (c) => c.address },
+    { title: 'איך הגיע', width: 16, value: (c) => nameOf(lists, 'customer_source', c.sourceId) },
+    { title: 'מי הפנה', width: 24, value: (c) => names(byIds(all, c.referrerIds)) },
+    { title: 'את מי הפנה', width: 30, value: (c) => names(referredBy(all, c.id)) },
+    { title: 'מספר עסקאות', width: 13, style: 'whole', value: (c) => own(c).length },
+    { title: 'עסקה אחרונה', width: 13, style: 'date', value: (c) => dateValue(own(c).map((d) => d.dealDate).sort().at(-1) ?? null) },
+    { title: 'סה"כ מחיר בשקלים (לפני מע"מ)', width: 28, style: 'money', value: (c) => sum(c, 'price') },
+    { title: 'סה"כ רווח בשקלים (לפני מע"מ)', width: 28, style: 'money', value: (c) => sum(c, 'profit') },
+    { title: 'מזהה לקוח', width: 38, value: (c) => c.id },
+  ], rows)]]);
 }
 
 /** Also drops control characters, which are not allowed in the file and would make Excel refuse it. */

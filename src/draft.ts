@@ -1,4 +1,5 @@
-import type { Deal } from '../shared/model.ts';
+import type { Customer, Deal } from '../shared/model.ts';
+import { referrerFields } from './customers.ts';
 import { formFromDeal, newForm, newStone, type FormState, type StoneForm } from './formState.ts';
 
 /** What was typed in a new deal and not saved yet. Photos are too big to be kept here. */
@@ -69,9 +70,9 @@ export function clearDraft(id: string) {
 let prepared: Draft | null | undefined;
 
 /** The next new deal opens with the customer, date and rate of this one. It is stored at once, so a refresh does not lose it. */
-export function prepareAnother(deal: Deal) {
-  const { dealDate, customerName, usdRate, usdRateDate, usdRateSource } = formFromDeal(deal);
-  prepared = { id: crypto.randomUUID(), partOf: deal.id, form: { ...newForm(), dealDate, customerName, usdRate, usdRateDate, usdRateSource, isPartOfLargerDeal: true } };
+export function prepareAnother(deal: Deal, customer?: Customer, customers: Customer[] = []) {
+  const { dealDate, customerId, customerName, usdRate, usdRateDate, usdRateSource } = formFromDeal(deal);
+  prepared = { id: crypto.randomUUID(), partOf: deal.id, form: { ...newForm(), ...referrerFields(customers, customer), dealDate, customerId, customerName, usdRate, usdRateDate, usdRateSource, isPartOfLargerDeal: true } };
   storeDraft(prepared);
 }
 export function openDraft(id: string) {

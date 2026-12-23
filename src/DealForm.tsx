@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   CUTS, DIAMOND_CLARITIES, DIAMOND_COLORS, DIAMOND_ID, GOLD_COLORS, GOLD_COST_BASIS, GOLD_KARATS, LIST_NAMES, REFERRAL_BASIS, STONE_COST_BASIS, STONE_ORIGINS,
-  type Deal, type FieldErrors, type ListKind, type Lists,
+  type Customer, type Deal, type FieldErrors, type ListKind, type Lists,
 } from '../shared/model.ts';
 import { formatMoney, formatPercent, margin, parseDecimal, toDecimalText, warnings } from '../shared/money.ts';
 import { isRealDate, NEED_COST, todayInIsrael, validateDeal } from '../shared/validate.ts';
 import { api, ApiError } from './api.ts';
+import { byIds, cardOf, newIds, referrerFields, type Person } from './customers.ts';
+import { CustomerPicker, personNote } from './CustomerPicker.tsx';
 import { clearDraft, hasDraft, openDraft, startEmpty, storedDrafts, storeDraft, takeDraft } from './draft.ts';
 import { caratText, formatDate, nameOf } from './format.ts';
 import {
   formFromDeal, isBlank, liveTotals, liveWeights, newForm, newStone, stoneWeightNote, toInput, type FormState, type MoneyText, type StoneForm,
 } from './formState.ts';
 import { PhotoPicker, type FormPhoto } from './PhotoPicker.tsx';
+import { ReferralDialog, type ReferralAnswer } from './ReferralDialog.tsx';
 import { PageTitle, setLeaveGuard } from './router.tsx';
 import { Confirm, NameDialog } from './ui.tsx';
 
@@ -45,6 +48,7 @@ function Field({ path, label, required = false, className = 's6', hint, errors, 
 
 interface DealFormProps {
   deal?: Deal;
+  customers: Customer[];
   lists: Lists;
   onLists: (lists: Lists) => void;
   onSaved: (deal: Deal) => void;
@@ -52,7 +56,7 @@ interface DealFormProps {
   /** Opens an empty form instead of the draft. Only for a new deal. */
   onRestart?: () => void;
 }
-export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }: DealFormProps) {
+export function DealForm({ deal, customers, lists, onLists, onSaved, onCancel, onRestart }: DealFormProps) {
   const [draft] = useState(() => (deal ? undefined : takeDraft()));
   const [form, setForm] = useState<FormState>(() => (deal ? formFromDeal(deal) : draft?.form ?? newForm()));
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -99,6 +103,29 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
     if (errors.goldCost === NEED_COST && ('goldCost' in change || 'extraCost' in change)) related.push('goldCost');
     clearErrors(related);
   };
+  const customer: Person = { id: form.customerId, name: form.customerName, isNew: form.customerIsNew };
+  const referrer: Person = { id: form.referrerId, name: form.referrerName, isNew: form.referrerIsNew };
+  const customerCard = cardOf(customers, customer);
+  /** The answer about a second referrer, kept for another attempt to save. */
+  const referralAnswer = useRef<ReferralAnswer>(undefined);
+  const [referralQuestion, setReferralQuestion] = useState<{ id: string; list: FormPhoto[] }>();
+  function setCustomer(p: Person) {
+    referralAnswer.current = undefined;
+    // A name that was typed or chosen by hand stays; one that came from the previous customer's card is replaced.
+    const auto = !deal && (form.referrerAuto || !form.referrerName.trim());
+    set({ customerId: p.id, customerName: p.name, customerIsNew: !!p.isNew, ...(auto && referrerFields(customers, cardOf(customers, p))) });
+  }
+  function setReferrer(p: Person) {
+    referralAnswer.current = undefined;
+    set({ referrerId: p.id, referrerName: p.name, referrerIsNew: !!p.isNew, referrerAuto: false });
+  }
+  /** The customer's card names someone else as the referrer, and this form is what brings in the new name. */
+  function mustAsk() {
+    if (referralAnswer.current || !form.referrerName.trim() || !customerCard?.referrerIds.length) return false;
+    const card = cardOf(customers, referrer);
+    if (card && (card.id === customerCard.id || customerCard.referrerIds.includes(card.id))) return false;
+    return !deal || deal.customerId !== customerCard.id || deal.referrerId !== card?.id;
+  }
   const setStone = (i: number, change: Partial<StoneForm>) => {
     setForm((f) => ({ ...f, stones: f.stones.map((s, n) => (n === i ? { ...s, ...change } : s)) }));
     setDirty(true);
@@ -228,11 +255,15 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
     const input = toInput(form);
     const found = validateDeal(input);
     if (Object.keys(found).length) return showErrors(found);
+    if (mustAsk()) return setReferralQuestion({ id: id_, list });
     setSaveError('');
     setErrors({});
     setSaving('שומר...');
     try {
-      const result = await api.saveDeal(id_, input, { base: base.current, partOf: form.isPartOfLargerDeal ? draft?.partOf : undefined });
+      const result = await api.saveDeal(id_, input, {
+        base: base.current, partOf: form.isPartOfLargerDeal ? draft?.partOf : undefined,
+        others: newIds(customer, referrer).join(), referral: referralAnswer.current,
+      });
       base.current = result.updatedAt;
       if (!deal) {
         saved.current = true;
@@ -348,6 +379,7 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
   const oldDate = draft && !draft.partOf && form.dealDate === draft.form.dealDate && form.dealDate !== todayInIsrael();
   const otherDrafts = deal ? [] : storedDrafts().filter((x) => x.id !== id);
   const weights = liveWeights(form);
+  const suggested = byIds(customers, customerCard?.referrerIds ?? []);
   const ils = (v: number | null | undefined) => (v === null || v === undefined ? '-' : formatMoney(v, 'ILS'));
   const breakdown = form.costMode === 'breakdown';
 
@@ -387,8 +419,8 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
               {(p) => <input {...p} type="date" max={todayInIsrael()} value={form.dealDate} onChange={(e) => changeDate(e.target.value)} />}
             </Field>
             {numeric('usdRate', 'שער יציג', form.usdRate, typeRate, 'decimal', rateHint)}
-            <Field path="customerName" label="שם הלקוח" required errors={errors}>
-              {(p) => <input {...p} autoComplete="off" value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} />}
+            <Field path="customerName" label="שם הלקוח" required errors={errors} hint={personNote(customers, customer)}>
+              {(p) => <CustomerPicker field={p} customers={customers} value={customer} onChange={setCustomer} />}
             </Field>
             {money('price', 'מחיר סופי ששולם (לפני מע"מ)', true, form.isPartOfLargerDeal ? 'המחיר של התכשיט הזה בלבד, לא של כל העסקה. כך גם העלויות.' : undefined)}
             <label className="chk s6">
@@ -506,8 +538,10 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
           </div>
           <h3 className="sub-h">מי שהביא את הלקוח</h3>
           <div className="g">
-            <Field path="referrerName" label="שם" errors={errors}>
-              {(p) => <input {...p} autoComplete="off" value={form.referrerName} onChange={(e) => set({ referrerName: e.target.value })} />}
+            <Field path="referrerName" label="שם" errors={errors} hint={form.referrerAuto ? 'מולא מהכרטיס של הלקוח.' : form.referrerName.trim() ? personNote(customers, referrer) : suggested.length > 0 && (
+              <>בכרטיס של הלקוח רשום: {suggested.map((x) => <button key={x.id} type="button" className="link small" style={{ marginInlineEnd: 14 }} onClick={() => setReferrer({ id: x.id, name: x.name })}>{x.name}</button>)}</>
+            )}>
+              {(p) => <CustomerPicker field={p} customers={customers} value={referrer} onChange={setReferrer} />}
             </Field>
             {form.referralBasis === 'amount'
               ? money('referralCost', 'עלות', false, choice('אופן הזנת העלות למי שהביא את הלקוח', form.referralBasis, REFERRAL_BASIS, (referralBasis) => set({ referralBasis })))
@@ -535,6 +569,10 @@ export function DealForm({ deal, lists, onLists, onSaved, onCancel, onRestart }:
           <button className="btn main" disabled={!!saving || preparing} onClick={() => void save()}>{saving ? saving : photosLeft ? 'ניסיון נוסף' : 'שמירה'}</button>
         </div>
       </div>
+      {referralQuestion && customerCard && (
+        <ReferralDialog customer={customerCard.name} current={suggested.map((x) => x.name)} added={form.referrerName.trim()} canKeep onCancel={() => setReferralQuestion(undefined)}
+          onAnswer={(a) => { referralAnswer.current = a; setReferralQuestion(undefined); void save(referralQuestion.id, referralQuestion.list); }} />
+      )}
       {conflict && (deal ? (
         <Confirm title="העסקה השתנתה במקום אחר" confirm="שמירת הגרסה שלי" other={{ label: 'פתיחת הגרסה המעודכנת', onClick: leave }} cancel="חזרה לטופס"
           onConfirm={() => { base.current = conflict.updatedAt; void save(); }} onCancel={() => setConflict(undefined)}>

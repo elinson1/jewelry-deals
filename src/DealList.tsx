@@ -1,8 +1,10 @@
 import { filterDeals, isFiltered, NO_FILTER, type Filter } from '../shared/filter.ts';
 import { useState } from 'react';
-import { backupDue, type Deal, type Lists } from '../shared/model.ts';
+import { backupDue, type Customer, type Deal, type Lists } from '../shared/model.ts';
 import { formatPercent, margin, totals } from '../shared/money.ts';
 import { todayInIsrael } from '../shared/validate.ts';
+import { CustomerPicker } from './CustomerPicker.tsx';
+import { missingPhone } from './customers.ts';
 import { download } from './download.ts';
 import { formatDate, nameOf, stoneLines, summary } from './format.ts';
 import { photoUrl } from './photos.ts';
@@ -13,11 +15,12 @@ import { Amount, CurrencySwitch, Message, useCurrency } from './ui.tsx';
 interface DealListProps {
   lastBackup: string | null | undefined;
   deals: Deal[];
+  customers: Customer[];
   lists: Lists;
   filter: Filter;
   onFilter: (filter: Filter) => void;
 }
-export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: DealListProps) {
+export function DealList({ lastBackup, deals: all, customers, lists, filter, onFilter }: DealListProps) {
   const [exportError, setExportError] = useState('');
   async function exportExcel() {
     setExportError('');
@@ -29,6 +32,8 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
       setExportError('קובץ האקסל לא נוצר. אפשר לרענן את הדף ולנסות שוב.');
     }
   }
+  const lacking = missingPhone(customers, all).length;
+  const buyers = new Set(all.map((d) => d.customerId));
   const due = lastBackup === undefined ? null : backupDue(lastBackup, all);
   const filtered = isFiltered(filter);
   const deals = filterDeals(all, lists, filter);
@@ -41,6 +46,7 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
     <main className="app">
       <header className="top">
         <PageTitle>עסקאות</PageTitle>
+        <Link className="btn" href="/customers">לקוחות</Link>
         <Link className="btn" href="/settings">הגדרות</Link>
         <Link className="btn main new" href="/deals/new">עסקה חדשה</Link>
       </header>
@@ -53,10 +59,18 @@ export function DealList({ lastBackup, deals: all, lists, filter, onFilter }: De
                 <Link className="link small" href="/settings">מעבר לגיבוי</Link>
               </p>
             )}
+            {lacking > 0 && (
+              <p className="note draft">
+                {lacking === 1 ? 'ללקוח אחד חסר טלפון.' : `ל-${lacking} לקוחות חסר טלפון.`}{' '}
+                <Link className="link small" href="/customers/missing">השלמת פרטים</Link>
+              </p>
+            )}
             <search className="filter">
               <div>
                 <label htmlFor="f-text">לקוח, מפנה, תיאור או הערות</label>
-                <input id="f-text" type="search" autoComplete="off" value={filter.text} onChange={(e) => change({ text: e.target.value })} />
+                <CustomerPicker field={{ id: 'f-text', type: 'search' }} allowNew={false} customers={customers.filter((c) => buyers.has(c.id))}
+                  value={{ id: filter.customerId, name: filter.customerId ? customers.find((c) => c.id === filter.customerId)?.name ?? '' : filter.text }}
+                  onChange={(p) => change(p.id ? { customerId: p.id, text: '' } : { customerId: '', text: p.name })} />
               </div>
               <div>
                 <label htmlFor="f-type">סוג התכשיט</label>

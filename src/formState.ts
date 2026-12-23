@@ -31,7 +31,11 @@ export interface StoneForm {
 }
 export interface FormState {
   dealDate: string;
+  /** The chosen card. Empty while there is only a typed name. */
+  customerId: string;
   customerName: string;
+  /** customerId was made here, for another customer with the same name. */
+  customerIsNew: boolean;
   notes: string;
   isPartOfLargerDeal: boolean;
   price: MoneyText;
@@ -44,7 +48,11 @@ export interface FormState {
   referralBasis: ReferralBasis;
   referralCost: MoneyText;
   referralPercent: string;
+  referrerId: string;
   referrerName: string;
+  referrerIsNew: boolean;
+  /** The name came from the customer's card, so choosing another customer replaces it. */
+  referrerAuto: boolean;
   usdRate: string;
   usdRateDate: string | null;
   usdRateSource: RateSource;
@@ -67,10 +75,10 @@ export const newStone = (): StoneForm => ({
 });
 
 export const newForm = (): FormState => ({
-  dealDate: todayInIsrael(), customerName: '', notes: '', isPartOfLargerDeal: false,
+  dealDate: todayInIsrael(), customerId: '', customerName: '', customerIsNew: false, notes: '', isPartOfLargerDeal: false,
   price: noMoney(), costMode: 'breakdown', totalCost: noMoney(),
   goldCost: noMoney(), goldCostBasis: 'total', extraCost: noMoney(), extraCostDetails: '',
-  referralBasis: 'amount', referralCost: noMoney(), referralPercent: '', referrerName: '',
+  referralBasis: 'amount', referralCost: noMoney(), referralPercent: '', referrerId: '', referrerName: '', referrerIsNew: false, referrerAuto: false,
   usdRate: '', usdRateDate: null, usdRateSource: 'boi',
   jewelryTypeId: '', description: '', goldWeight: '', goldKarat: '14', goldColor: 'white',
   hasCertificate: false, certificateTypeId: '', certificateNumber: '', stones: [],
@@ -79,7 +87,7 @@ export const newForm = (): FormState => ({
 export function formFromDeal(d: Deal): FormState {
   const money = (m: Money | null): MoneyText => (m ? { text: toDecimalText(m.amount, 2, m.amount % 100 ? 2 : 0), currency: m.currency } : noMoney());
   return {
-    ...d,
+    ...d, customerIsNew: false, referrerIsNew: false, referrerAuto: false,
     price: money(d.price), totalCost: money(d.totalCost),
     goldCost: money(d.goldCost), extraCost: money(d.extraCost), referralCost: money(d.referralCost),
     referralPercent: d.referralPercent === null ? '' : toDecimalText(d.referralPercent, DECIMALS.percent),
@@ -109,10 +117,10 @@ export function isBlank(f: FormState): boolean {
 /** The result may still be invalid. It must pass validateDeal before it is sent. */
 export function toInput(f: FormState): DealInput {
   return {
-    dealDate: f.dealDate, customerName: f.customerName, notes: f.notes, isPartOfLargerDeal: f.isPartOfLargerDeal,
+    dealDate: f.dealDate, customerId: f.customerId, customerName: f.customerName, notes: f.notes, isPartOfLargerDeal: f.isPartOfLargerDeal,
     price: money(f.price) as Money, costMode: f.costMode, totalCost: money(f.totalCost),
     goldCost: money(f.goldCost), goldCostBasis: f.goldCostBasis, extraCost: money(f.extraCost), extraCostDetails: f.extraCostDetails,
-    referralBasis: f.referralBasis, referralCost: money(f.referralCost), referralPercent: number(f.referralPercent, DECIMALS.percent), referrerName: f.referrerName,
+    referralBasis: f.referralBasis, referralCost: money(f.referralCost), referralPercent: number(f.referralPercent, DECIMALS.percent), referrerId: f.referrerId, referrerName: f.referrerName,
     usdRate: number(f.usdRate, DECIMALS.rate) as number, usdRateDate: f.usdRateDate, usdRateSource: f.usdRateSource,
     jewelryTypeId: f.jewelryTypeId, description: f.description,
     goldWeight: number(f.goldWeight, DECIMALS.gold) as number, goldKarat: Number(f.goldKarat), goldColor: f.goldColor as DealInput['goldColor'],

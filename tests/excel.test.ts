@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, it } from 'vitest';
-import type { Deal, Lists } from '../shared/model.ts';
-import { dealsWorkbook } from '../src/excel.ts';
+import type { Customer, Deal, Lists } from '../shared/model.ts';
+import { customersWorkbook, dealsWorkbook } from '../src/excel.ts';
 import { sampleDeal } from './sample.ts';
 
 const value = (id: string, name: string) => ({ id, name, isHidden: false, isSystem: false });
@@ -46,4 +46,12 @@ it('קבוצה שנשקלה יחד: המשקל הכולל כפי שהוזן, ו�
 it('מי שהביא את הלקוח, באחוז מהמחיר', () => {
   const { rows: [row] } = read(dealsWorkbook([deal({ referrerName: 'רינה', referralBasis: 'percent', referralPercent: 500 })], lists), 1);
   expect(row).toMatchObject({ 'מי שהביא את הלקוח': 'רינה', 'העלות למפנה הוזנה': 'אחוז מהמחיר', 'אחוז למפנה': 0.05, 'עלות למפנה בשקלים': 500, 'עלות בשקלים (לפני מע"מ)': 6679 });
+});
+it('קובץ הלקוחות: פרטים, הפניות וסיכום העסקאות של כל לקוח', () => {
+  const customer = (id: string, name: string, change: Partial<Customer> = {}): Customer => ({ id, name, phone: '', email: '', address: '', sourceId: '', detailsWaived: false, referrerIds: [], createdAt: '', updatedAt: '', ...change });
+  const all = [customer('c1', 'נועה לוי', { phone: '050-1234567', sourceId: 'source-google', referrerIds: ['c2', 'c3'] }), customer('c2', 'רינה'), customer('c3', '=דנה')];
+  const { rows } = read(customersWorkbook(all.slice(0, 2), all, [deal(), deal({ dealDate: '2026-12-01' })], lists), 1);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ 'שם': 'נועה לוי', 'טלפון': '050-1234567', 'איך הגיע': 'גוגל', 'מי הפנה': 'רינה, =דנה', 'מספר עסקאות': 2, 'עסקה אחרונה': 46372, 'סה"כ מחיר בשקלים (לפני מע"מ)': 20_000, 'סה"כ רווח בשקלים (לפני מע"מ)': 7642 });
+  expect(rows[1]).toMatchObject({ 'שם': 'רינה', 'את מי הפנה': 'נועה לוי', 'מספר עסקאות': 0, 'עסקה אחרונה': undefined });
 });

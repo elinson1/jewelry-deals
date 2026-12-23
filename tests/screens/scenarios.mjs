@@ -826,10 +826,10 @@ export const scenarios = {
     assert.deepEqual([await value(page, 'customerName'), await value(page, 'dealDate')], ['רענון אחרי תכשיט נוסף', '2026-12-10']);
     await until(page, () => document.body.innerText.includes('תכשיט נוסף מאותה עסקה. הלקוח, התאריך והשער מולאו.'));
   },
-  async 'הגדרות: ארבע רשימות, כולל סוגי תעודה, ובלי כיבוי כשלא רץ ברקע'({ page, base, shot }) {
+  async 'הגדרות: חמש רשימות, כולל סוגי תעודה, ובלי כיבוי כשלא רץ ברקע'({ page, base, shot }) {
     await page.setViewport(DESKTOP);
     await page.goto(`${base}/settings`);
-    await until(page, () => [...document.querySelectorAll('.settings h3')].map((h) => h.textContent).join() === 'סוג תכשיט,סוג אבן,צורה,סוג תעודה');
+    await until(page, () => [...document.querySelectorAll('.settings h3')].map((h) => h.textContent).join() === 'סוג תכשיט,סוג אבן,צורה,סוג תעודה,איך הלקוח הגיע');
     assert.match(await text(page, '.cols'), /GIA.*IGI.*HRD.*GRS/);
     assert.ok(!(await text(page, 'main')).includes('כיבוי המערכת'));
     await shot('settings-desktop');
@@ -877,7 +877,230 @@ export const scenarios = {
     await page.waitForSelector('#f-types');
     await onEveryIpad(page, shot, 'filter');
     await page.goto(`${base}/settings`);
-    await until(page, () => document.querySelectorAll('.settings h3').length === 4 && document.body.innerText.includes('אייפד פח מחזור'));
+    await until(page, () => document.querySelectorAll('.settings h3').length === 5 && document.body.innerText.includes('אייפד פח מחזור'));
     await onEveryIpad(page, shot, 'settings');
+  },
+  async 'לקוחות: שם חדש בעסקה, התראה על טלפון חסר והשלמה'({ page, base, shot }) {
+    await open(page, base);
+    await fillExample(page, 'תמר אלון');
+    await until(page, () => document.body.innerText.includes('לקוח חדש. הכרטיס ייווצר בשמירה.'));
+    await press(page, 'שמירה');
+    const deal = await saved(page, base);
+    // The same customer again, chosen from the list with the keyboard.
+    await page.goto(`${base}/deals/new`);
+    await fill(page, 'customerName', 'אלון');
+    await page.waitForSelector('#customerName-list [role=option]');
+    await shot('customer-pick-desktop', { fullPage: false });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await value(page, 'customerName'), 'תמר אלון');
+    await until(page, () => document.body.innerText.includes('לקוח קיים') && !document.querySelector('[role=listbox]'));
+    await fillExample(page, 'תמר אלון');
+    await press(page, 'שמירה');
+    assert.equal((await saved(page, base)).customerId, deal.customerId);
+    await page.goto(base);
+    await until(page, () => /חסר טלפון\./.test(document.querySelector('.note.draft')?.innerText ?? ''));
+    await shot('list-missing-phone', { fullPage: false });
+    await press(page, 'השלמת פרטים');
+    await until(page, () => location.pathname === '/customers/missing');
+    await page.$$eval('a.person', (x) => x.find((e) => e.innerText.includes('תמר אלון')).click());
+    await until(page, () => document.body.innerText.includes('2 עסקאות') && document.body.innerText.includes('חסר טלפון.'));
+    await press(page, 'עריכה');
+    await fill(page, 'phone', '12');
+    await press(page, 'שמירה');
+    await page.waitForSelector('#phone-err');
+    await fill(page, 'phone', '050-1234567');
+    await fill(page, 'name', 'תמר אלון-רז');
+    await pick(page, 'sourceId', 'אינסטגרם');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('h1').textContent === 'תמר אלון-רז' && document.querySelector('a[href="tel:0501234567"]'));
+    await press(page, 'חזרה ללקוחות');
+    await until(page, () => location.pathname === '/customers/missing' && ![...document.querySelectorAll('a.person')].some((e) => e.innerText.includes('תמר')));
+    await page.goto(base);
+    await until(page, () => [...document.querySelectorAll('a.row .c2')].filter((e) => e.textContent === 'תמר אלון-רז').length === 2);
+  },
+  async 'לקוחות: הפניה מופיעה בשני הכרטיסים, מתמלאת בעסקה, ומפנה שני רק באישור'({ page, base, shot }) {
+    const cards = async () => (await fetch(`${base}/api/customers`)).json();
+    const card = async (name) => (await cards()).find((c) => c.name === name);
+    await put(base, { customerName: 'נגה שדה', referrerName: 'רינה ברק' });
+    await open(page, base);
+    await fillExample(page, 'נגה שדה');
+    assert.equal(await value(page, 'referrerName'), 'רינה ברק'); // from the card, without an amount
+    assert.equal(await value(page, 'referralCost'), '');
+    await fill(page, 'customerName', 'מישהי אחרת');
+    assert.equal(await value(page, 'referrerName'), '');
+    await fill(page, 'customerName', 'נגה שדה');
+    await press(page, 'שמירה');
+    assert.deepEqual([(await saved(page, base)).referrerName, (await saved(page, base)).referralCost], ['רינה ברק', null]);
+
+    await page.goto(`${base}/deals/new`);
+    await fillExample(page, 'נגה שדה');
+    await fill(page, 'referrerName', 'דנה פז');
+    await press(page, 'שמירה');
+    await page.waitForSelector('#referral-title');
+    assert.match(await text(page, 'dialog'), /אצל נגה שדה כבר רשום מי שהפנה: רינה ברק. להוסיף גם את דנה פז\?/);
+    await shot('referral-question', { fullPage: false });
+    await press(page, 'ביטול', 'dialog');
+    assert.equal(await card('דנה פז'), undefined);
+    await press(page, 'שמירה');
+    await page.waitForSelector('#referral-title');
+    await press(page, 'הוספה', 'dialog');
+    await saved(page, base);
+    const [noga, rina, dana] = await Promise.all(['נגה שדה', 'רינה ברק', 'דנה פז'].map(card));
+    assert.deepEqual(noga.referrerIds.toSorted(), [rina.id, dana.id].toSorted());
+
+    // With two referrers the form offers both and does not choose.
+    await page.goto(`${base}/deals/new`);
+    await fill(page, 'customerName', 'נגה שדה');
+    assert.equal(await value(page, 'referrerName'), '');
+    await press(page, 'דנה פז');
+    assert.equal(await value(page, 'referrerName'), 'דנה פז');
+
+    // From the card of the referrer: an existing customer and a new one.
+    await page.goto(`${base}/customers/${dana.id}`);
+    await until(page, () => document.body.innerText.includes('נגה שדה'));
+    await press(page, '+ הוספת מי שהופנה');
+    await fill(page, 'person', 'אורית חדשה');
+    await press(page, 'שמירה', 'dialog');
+    await until(page, () => !document.querySelector('dialog') && document.body.innerText.includes('אורית חדשה'));
+    const orit = await card('אורית חדשה');
+    assert.deepEqual([orit.referrerIds, orit.sourceId], [[dana.id], 'source-referral']);
+    await shot('customer-desktop');
+    await page.goto(`${base}/customers/${rina.id}`);
+    await press(page, '+ הוספת מי שהופנה');
+    await fill(page, 'person', 'אורית');
+    await page.waitForSelector('#person-list [role=option]');
+    await page.click('#person-list [role=option]');
+    await press(page, 'שמירה', 'dialog');
+    await page.waitForSelector('#referral-title');
+    assert.match(await text(page, 'dialog'), /אצל אורית חדשה כבר רשום מי שהפנה: דנה פז. להוסיף גם את רינה ברק/);
+    await press(page, 'החלפה', 'dialog');
+    await until(page, () => document.body.innerText.includes('אורית חדשה') && !document.querySelector('dialog'));
+    assert.deepEqual((await card('אורית חדשה')).referrerIds, [rina.id]);
+    await page.click('[aria-label="הסרת ההפניה: אורית חדשה"]');
+    await until(page, () => !document.body.innerText.includes('אורית חדשה'));
+    assert.deepEqual((await card('אורית חדשה')).referrerIds, []);
+  },
+  async 'לקוחות: חיפוש בבחירה מהרשימה מציג רק את העסקאות שלו'({ page, base }) {
+    await put(base, { customerName: 'גל ים' });
+    await put(base, { customerName: 'גל ים-סוף' });
+    await put(base, { customerName: 'אחרת לגמרי', notes: 'גל ים המליצה' });
+    await page.setViewport(DESKTOP);
+    await page.goto(base);
+    await fill(page, 'f-text', 'גל ים');
+    await until(page, () => document.querySelectorAll('a.row').length === 3);
+    await page.$$eval('#f-text-list [role=option]', (x) => x.find((o) => o.innerText.trim() === 'גל ים').click());
+    await until(page, () => document.querySelectorAll('a.row').length === 1);
+    assert.deepEqual(await names(page), ['גל ים']);
+    await press(page, 'ניקוי');
+    assert.equal(await value(page, 'f-text'), '');
+  },
+  async 'לקוחות: איחוד כרטיסים כפולים ומחיקה'({ page, base, shot, downloaded }) {
+    const card = async (name) => (await (await fetch(`${base}/api/customers`)).json()).find((c) => c.name === name);
+    await put(base, { customerName: 'שירה נוי' });
+    const wrong = await put(base, { customerName: 'שירא נוי' });
+    const [keep, other] = [await card('שירה נוי'), await card('שירא נוי')];
+    for (const [c, phone] of [[keep, '050-1111111'], [other, '052-2222222']]) {
+      const { name, email, address, sourceId, detailsWaived } = c;
+      await fetch(`${base}/api/customers/${c.id}?base=${c.updatedAt}`, { method: 'PUT', body: JSON.stringify({ name, email, address: c === other ? 'חיפה' : address, sourceId, detailsWaived, phone }) });
+    }
+    await page.setViewport(DESKTOP);
+    await page.goto(`${base}/customers/${keep.id}`);
+    await press(page, 'איחוד עם כרטיס אחר');
+    await fill(page, 'merge-with', 'שירא נוי');
+    await page.click('#merge-with-list [role=option]');
+    await page.waitForSelector('.merge');
+    await page.$$eval('.merge input[type=radio]', (x) => x[1].click()); // the phone of the other card
+    await shot('merge-desktop', { fullPage: false });
+    await press(page, 'איחוד', 'dialog');
+    await until(page, () => !document.querySelector('dialog') && document.body.innerText.includes('2 עסקאות'));
+    const merged = await card('שירה נוי');
+    assert.deepEqual([merged.phone, merged.address, await card('שירא נוי')], ['052-2222222', 'חיפה', undefined]);
+    assert.equal((await (await fetch(`${base}/api/deals/${wrong}`)).json()).customerName, 'שירה נוי');
+    // A customer without deals can be added and deleted. The same name asks first.
+    await page.goto(`${base}/customers/new`);
+    await fill(page, 'name', 'שירה נוי');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('כבר יש לקוח בשם הזה'));
+    await press(page, 'חזרה לטופס', 'dialog');
+    await fill(page, 'name', 'זמנית למחיקה');
+    await press(page, 'שמירה');
+    await press(page, 'מחיקת הלקוח');
+    await press(page, 'מחיקה', 'dialog');
+    await until(page, () => location.pathname === '/customers' && !document.body.innerText.includes('זמנית למחיקה'));
+    await press(page, 'ייצוא לאקסל');
+    const xml = strFromU8(unzipSync(readFileSync(await downloaded()))['xl/worksheets/sheet1.xml']);
+    assert.match(xml, /052-2222222/);
+  },
+  async 'לקוחות: שם זהה, השארה בלי פרטים ושני מכשירים'({ page, base }) {
+    const cards = async (name) => (await (await fetch(`${base}/api/customers`)).json()).filter((c) => c.name === name);
+    const first = await put(base, { customerName: 'דוד כהן' });
+    await open(page, base);
+    await fillExample(page, 'דוד כהן');
+    await page.$$eval('#customerName-list [role=option]', (x) => x.find((o) => o.innerText.includes('לקוח אחר עם אותו שם')).click()).catch(async () => {
+      await page.click('#customerName');
+      await page.waitForSelector('#customerName-list [role=option]');
+      await page.$$eval('#customerName-list [role=option]', (x) => x.find((o) => o.innerText.includes('לקוח אחר עם אותו שם')).click());
+    });
+    await press(page, 'שמירה');
+    const second = await saved(page, base);
+    assert.equal((await cards('דוד כהן')).length, 2);
+    assert.notEqual(second.customerId, (await (await fetch(`${base}/api/deals/${first}`)).json()).customerId);
+    // Two cards with this name: typing it is not enough, one must be chosen.
+    await page.goto(`${base}/deals/new`);
+    await fillExample(page, 'דוד כהן');
+    await press(page, 'שמירה');
+    await page.waitForSelector('#customerName[aria-invalid=true]');
+    assert.equal((await cards('דוד כהן')).length, 2);
+
+    await page.goto(`${base}/customers/${second.customerId}/edit`);
+    await page.waitForSelector('#phone');
+    // Meanwhile on the phone.
+    const card = (await cards('דוד כהן')).find((c) => c.id === second.customerId);
+    const { name, phone, email, sourceId, detailsWaived } = card;
+    assert.equal((await fetch(`${base}/api/customers/${card.id}?base=${card.updatedAt}`, { method: 'PUT', body: JSON.stringify({ name, phone, email, address: 'אילת', sourceId, detailsWaived }) })).status, 200);
+    await page.click('.chk input');
+    await press(page, 'שמירה');
+    await until(page, () => document.querySelector('dialog')?.innerText.includes('אילת'));
+    await press(page, 'שמירת הגרסה שלי', 'dialog');
+    await until(page, () => document.querySelector('h1').textContent === 'דוד כהן' && !document.body.innerText.includes('חסר טלפון.'));
+    await page.goto(`${base}/customers/missing`);
+    await page.waitForSelector('a.person');
+    assert.equal(await page.$$eval('a.person', (x) => x.filter((e) => e.innerText.includes('דוד כהן')).length), 1);
+  },
+  async 'לקוחות: כל המסכים בטלפון ובאייפד'({ page, base, shot }) {
+    await put(base, { customerName: 'אלכסנדרה רוזנצוויג-גולדנברג', referrerName: 'מפנה עם שם ארוך במיוחד', referralCost: { amount: 50_000, currency: 'ILS' } });
+    await put(base, { customerName: 'לקוחה של אלכסנדרה', referrerName: 'אלכסנדרה רוזנצוויג-גולדנברג' });
+    const all = await (await fetch(`${base}/api/customers`)).json();
+    const c = all.find((x) => x.name.startsWith('אלכסנדרה'));
+    await fetch(`${base}/api/customers/${c.id}?base=${c.updatedAt}`, { method: 'PUT', body: JSON.stringify({ name: c.name, phone: '+972 50-123-4567', email: 'alexandra.rosenzweig-goldenberg@example.com', address: 'שדרות ירושלים 123, תל אביב-יפו', sourceId: 'source-referral', detailsWaived: false }) });
+    for (const [path, name, ready] of [['/customers', 'customers', 'a.person'], [`/customers/${c.id}`, 'customer', '.two'], [`/customers/${c.id}/edit`, 'customer-edit', '#phone']]) {
+      await page.setViewport(PHONE);
+      await page.goto(`${base}${path}`);
+      await page.waitForSelector(ready);
+      await noSidewaysScroll(page);
+      assert.deepEqual(await layoutProblems(page), [], name);
+      await shot(`${name}-phone`);
+      await page.setViewport({ ...PHONE, width: 320 });
+      await noSidewaysScroll(page);
+      await onEveryIpad(page, shot, name);
+    }
+    await page.setViewport(PHONE);
+    await page.goto(`${base}/customers/${c.id}`);
+    await press(page, 'איחוד עם כרטיס אחר');
+    await fill(page, 'merge-with', 'לקוחה של אלכסנדרה');
+    await page.click('#merge-with-list [role=option]');
+    await page.waitForSelector('.merge');
+    await noSidewaysScroll(page);
+    await shot('merge-phone', { fullPage: false });
+    await page.goto(`${base}/deals/new`);
+    await fill(page, 'customerName', 'אלכ');
+    await page.waitForSelector('#customerName-list [role=option]');
+    await noSidewaysScroll(page);
+    await shot('customer-pick-phone', { fullPage: false });
+    await page.goto(base);
+    await page.waitForSelector('a.row');
+    await page.setViewport({ ...PHONE, width: 320 });
+    await noSidewaysScroll(page);
   },
 };

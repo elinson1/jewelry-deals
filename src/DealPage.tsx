@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, TRASH_DAYS, stoneWeights, type Deal, type Lists, type Money } from '../shared/model.ts';
+import { DECIMALS, GOLD_COLORS, STONE_ORIGINS, TRASH_DAYS, stoneWeights, type Customer, type Deal, type Lists, type Money } from '../shared/model.ts';
 import { costParts, formatPercent, margin, toDecimalText, totals, warnings } from '../shared/money.ts';
 import { api, ApiError } from './api.ts';
 import { prepareAnother } from './draft.ts';
@@ -14,11 +14,12 @@ const Fact = ({ name, wide, children }: { name: string; wide?: boolean; children
 
 interface DealPageProps {
   deal: Deal;
+  customers: Customer[];
   lists: Lists;
   justSaved?: { isNew: boolean };
   onDeleted: () => void;
 }
-export function DealPage({ deal, lists, justSaved, onDeleted }: DealPageProps) {
+export function DealPage({ deal, customers, lists, justSaved, onDeleted }: DealPageProps) {
   const [currency, setCurrency] = useCurrency();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export function DealPage({ deal, lists, justSaved, onDeleted }: DealPageProps) {
   const type = nameOf(lists, 'jewelry_type', deal.jewelryTypeId);
 
   function another() {
-    prepareAnother(deal);
+    prepareAnother(deal, customers.find((c) => c.id === deal.customerId), customers);
     go('/deals/new');
   }
   async function remove() {
@@ -70,7 +71,7 @@ export function DealPage({ deal, lists, justSaved, onDeleted }: DealPageProps) {
         )}
         <section className="sec">
           <div className="bar">
-            <p className="sub">{formatDate(deal.dealDate)}{deal.isPartOfLargerDeal && ', חלק מעסקה עם כמה תכשיטים'}</p>
+            <p className="sub"><Link className="link small" href={`/customers/${deal.customerId}`}>{deal.customerName}</Link>, {formatDate(deal.dealDate)}{deal.isPartOfLargerDeal && ', חלק מעסקה עם כמה תכשיטים'}</p>
             <CurrencySwitch value={currency} onChange={setCurrency} />
           </div>
           <dl className="figures">

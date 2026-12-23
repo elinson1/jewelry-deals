@@ -17,7 +17,7 @@ export function ListsSettings({ lists, onLists }: { lists: Lists; onLists: (list
   return (
     <section className="sec">
       <h2>רשימות לבחירה</h2>
-      <p className="sub">תיקון שם חל גם על עסקאות קיימות. ערך מוסתר לא מוצע בעסקה חדשה, אבל נשאר בעסקאות שכבר נשמרו.</p>
+      <p className="sub">תיקון שם חל גם על עסקאות ולקוחות קיימים. ערך מוסתר לא מוצע יותר, אבל נשאר במה שכבר נשמר.</p>
       {error && <p className="err" role="alert">{error}</p>}
       <div className="cols">
         {LIST_KINDS.map((kind) => (

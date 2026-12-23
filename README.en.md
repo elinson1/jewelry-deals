@@ -35,8 +35,13 @@ One system where every piece sold is a complete record: customer, price, costs, 
 - The list shows total price, cost, profit and margin for the deals on screen, after search and filters, and each piece's stone weight by type.
 - All amounts can be shown in shekels or dollars.
 
+**Customers and referrals**
+- Every customer has a card: contact details, how they found the business, all their deals and the profit from them. New customers are created from the deal form, and the app reminds the owner when a phone number is missing.
+- Who referred whom: a referral is recorded once and appears on both cards, and the referrer is filled in on the customer's next deal.
+- Two cards of the same person can be merged without losing deals or referrals.
+
 **Finding information**
-- Search across customer name, description and notes; filter by several jewelry types and a date range.
+- Pick a customer from a list, or search across customer name, description and notes; filter by several jewelry types and a date range.
 - Export the deals on screen to Excel: one sheet for deals and one for stones.
 
 **Keeping the data safe**
@@ -58,9 +63,9 @@ I worked in defined stages, and each stage was approved before moving on to the 
 3. **Choosing a cloud:** a comparison of Cloudflare and Google ([PDF](docs/2026-12-17-cloudflare-או-google.pdf)). Cloudflare was chosen for its built-in sign-in with an email code and no passwords to manage, a server that runs only on request with nothing to maintain, and low-cost photo storage.
 4. **Design:** a sketch for desktop and phone ([design-sketch.html](docs/design-sketch.html)), approved before building.
 5. **Build plan** ([build-plan.md](docs/build-plan.md)): 14 stages with review stops, and a log that records every decision.
-6. **Automated tests throughout:** 153 logic and server tests, and 39 scenarios that run in a real browser at desktop, phone and iPad sizes.
+6. **Automated tests throughout:** 175 logic and server tests, and 45 scenarios that run in a real browser at desktop, phone and iPad sizes.
 7. **QA by six agents:** each agent tested from a different angle (product, design and accessibility, correctness of the numbers, failures and operations, security, match to the spec), followed by one round of fixes. All findings and what was fixed: [QA report](docs/2026-12-17-דוח-qa.md).
-8. **Additions from feedback:** list totals, main photo choice, search in description and notes, group weight for stones, and selecting several jewelry types.
+8. **Additions from feedback:** list totals, main photo choice, search in description and notes, group weight for stones, selecting several jewelry types, and customer cards.
 
 ### Technical decisions
 
@@ -87,7 +92,7 @@ I worked in defined stages, and each stage was approved before moving on to the 
 
 ```
 src/          The screens (React)
-worker/       The server: deals, photos, lists, exchange rate, backup
+worker/       The server: deals, customers, photos, lists, exchange rate, backup
 shared/       Data model, money calculations and validation, shared by server and browser
 migrations/   Database schema
 scripts/      Local start, test runner and backup restore

@@ -36,7 +36,8 @@ export function BackupSettings({ lastBackup: last, onBackup }: BackupProps) {
   return (
     <section className="sec">
       <h2>גיבוי</h2>
-      <p>קובץ אחד עם כל העסקאות והתמונות. כדאי להוריד פעם בחודש; אחרי {BACKUP_DAYS} יום תופיע תזכורת ברשימת העסקאות.</p>
+      <p>קובץ אחד עם כל העסקאות, הלקוחות והתמונות. כדאי להוריד פעם בחודש; אחרי {BACKUP_DAYS} יום תופיע תזכורת ברשימת העסקאות.</p>
+      <p className="sub">הקובץ כולל גם טלפונים, מיילים וכתובות של לקוחות, והוא לא מוצפן. כדאי לשמור אותו במקום שרק לך יש גישה אליו.</p>
       {last !== undefined && <p className="sub" style={{ margin: '4px 0 14px' }}>{last ? `הגיבוי האחרון: ${formatDate(todayInIsrael(new Date(last)))}` : 'עוד לא נעשה גיבוי.'}</p>}
       <button className="btn" disabled={!!progress} onClick={() => void backup()}>{progress || 'הורדת גיבוי מלא'}</button>
       {result && <p className="hint" role="status">{result}</p>}

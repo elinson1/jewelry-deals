@@ -33,6 +33,14 @@ it.each<[string, Partial<Filter>, string]>([
   ['הכול יחד', { text: 'כהן', types: ['r', 'e'], from: '2026-12-05', to: '2026-12-31' }, '1'],
 ])('%s', (_, f, expected) => expect(ids(f)).toBe(expected));
 
+it('לקוח שנבחר מהרשימה: רק העסקאות שלו, גם כשיש שם דומה', () => {
+  const own = deals.map((d) => ({ ...d, customerId: d.id === '3' ? 'c3' : 'c1' }));
+  const found = (f: Partial<Filter>) => filterDeals(own, lists, { ...NO_FILTER, ...f }).map((d) => d.id).join('');
+  expect(found({ customerId: 'c3' })).toBe('3');
+  expect(found({ customerId: 'c1', types: ['r'] })).toBe('14');
+  expect(isFiltered({ ...NO_FILTER, customerId: 'c1' })).toBe(true);
+});
+
 it('יודע מתי יש סינון', () => {
   expect(isFiltered(NO_FILTER)).toBe(false);
   expect(isFiltered({ ...NO_FILTER, text: '  ' })).toBe(false);

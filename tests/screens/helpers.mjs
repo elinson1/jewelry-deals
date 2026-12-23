@@ -66,7 +66,8 @@ export const layoutProblems = (page) => page.evaluate(() => {
     if (box.height < 40 && !e.closest('.seg.small')) found.push(`${Math.round(box.height)}px high: ${name(e)}`);
     if (e.matches('input, select, textarea') && parseFloat(style.fontSize) < 16) found.push(`Safari zooms in below 16px: ${name(e)}`);
     pen.font = style.font;
-    const content = e.matches('select') ? e.selectedOptions[0]?.text : e.matches('input:not([type=date])') ? e.value || e.placeholder : '';
+    const content = e.matches('select') ? e.selectedOptions[0]?.text : e.matches('input:not([type=date], [type=email])') ? e.value || e.placeholder : '';
+    // A long email may scroll inside its own field while typing; in the card it is shown in full.
     const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     if (content && pen.measureText(content).width > room + 1) found.push(`cut text "${content}": ${name(e)}`);
   }
