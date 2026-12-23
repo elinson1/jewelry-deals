@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const address = `http://127.0.0.1:${process.env.WEB_PORT ?? 5180}`;
-const isUp = () => fetch(`${address}/api/health`).then((r) => r.ok, () => false);
+const isUp = (url = address) => fetch(`${url}/api/health`).then((r) => r.ok, () => false);
 if (process.argv.includes('--open')) {
   const open = () => spawn('cmd', ['/c', 'start', '', address], { stdio: 'ignore' });
   if (await isUp()) {
@@ -13,7 +13,14 @@ if (process.argv.includes('--open')) {
     setTimeout(() => process.exit(0), 500);
     await new Promise(() => {});
   }
-  const timer = setInterval(async () => { if (await isUp()) { clearInterval(timer); open(); } }, 1000);
+  // Asks the server directly, so the screens do not log an error while it is still starting.
+  // Checks run one after another: on a slow computer two overlapping checks opened the browser twice.
+  const server = `http://127.0.0.1:${process.env.API_PORT ?? 8787}`;
+  const waitAndOpen = async () => {
+    if (await isUp(server) && await isUp()) open();
+    else setTimeout(waitAndOpen, 1000);
+  };
+  setTimeout(waitAndOpen, 1000);
 }
 if (!existsSync('dist')) mkdirSync('dist'); // the server config points at this folder
 const node = process.execPath;
