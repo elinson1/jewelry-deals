@@ -31,8 +31,8 @@ One system where every piece sold is a complete record: customer, price, costs, 
 - "Another piece from the same sale" opens a new form with the same customer, date and rate.
 
 **Profit at a glance**
-- Cost and profit are calculated while typing. The app warns about a loss or a missing cost.
-- The list shows total price, cost and profit for the deals on screen, after search and filters.
+- Cost, profit and profit margin are calculated while typing. Gold can be entered per gram, stones per carat or per group, and a referral cost as an amount or a percent of the price. The app warns about a loss or a missing cost.
+- The list shows total price, cost, profit and margin for the deals on screen, after search and filters, and each piece's stone weight by type.
 - All amounts can be shown in shekels or dollars.
 
 **Finding information**
@@ -104,7 +104,7 @@ npm ci
 npm run dev
 ```
 
-The app opens at http://127.0.0.1:5180. On Windows you can also double-click `start.cmd`, which installs on first run and then starts the app.
+The app opens at http://127.0.0.1:5180. On Windows you can also double-click `start.cmd`, which installs on first run and then starts the app in the background. It is shut down from the settings or with `stop.cmd`.
 
 ```
 npm test               # logic and server tests
