@@ -1092,6 +1092,8 @@ export const scenarios = {
     await page.click('#merge-with-list [role=option]');
     await page.waitForSelector('.merge');
     await noSidewaysScroll(page);
+    assert.deepEqual(await layoutProblems(page), []);
+    assert.ok(await page.$$eval('.merge tbody th', (x) => x.every((e) => e.clientHeight && getComputedStyle(e).whiteSpace === 'nowrap')), 'row titles stay on one line');
     await shot('merge-phone', { fullPage: false });
     await page.goto(`${base}/deals/new`);
     await fill(page, 'customerName', 'אלכ');

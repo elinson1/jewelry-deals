@@ -188,6 +188,7 @@ dialog.wide:not(:has(.merge)) { overflow: visible; }
 dialog .panel { max-height: min(260px, 34dvh); }
 .merge { width: 100%; border-collapse: collapse; margin-top: 16px; }
 .merge th, .merge td { text-align: start; padding: 7px 0 7px 12px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.merge tbody th { white-space: nowrap; width: 1%; }
 .merge th { font-weight: 500; color: var(--soft); font-size: 14.5px; }
 
 @media (max-width: 900px) {
