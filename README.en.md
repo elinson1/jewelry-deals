@@ -60,11 +60,11 @@ I worked in defined stages, and each stage was approved before moving on to the 
 
 1. **Requirements** ([requirements.md](docs/requirements.md)): conversations with the business owner to understand what they need. I set what goes into version 1 and what is deliberately left out, such as importing past deals and invoicing.
 2. **Specification** ([spec.md](docs/spec.md)): screens, fields, validation rules, data model, server API and acceptance criteria.
-3. **Choosing a cloud:** a comparison of Cloudflare and Google ([PDF](docs/2026-12-17-cloudflare-או-google.pdf)). Cloudflare was chosen for its built-in sign-in with an email code and no passwords to manage, a server that runs only on request with nothing to maintain, and low-cost photo storage.
+3. **Choosing a cloud:** a comparison of Cloudflare and Google. Cloudflare was chosen for its built-in sign-in with an email code and no passwords to manage, a server that runs only on request with nothing to maintain, and low-cost photo storage.
 4. **Design:** a sketch for desktop and phone ([design-sketch.html](docs/design-sketch.html)), approved before building.
-5. **Build plan** ([build-plan.md](docs/build-plan.md)): 14 stages with review stops, and a log that records every decision.
+5. **Build plan**: 14 stages with review stops.
 6. **Automated tests throughout:** 175 logic and server tests, and 45 scenarios that run in a real browser at desktop, phone and iPad sizes.
-7. **QA by six agents:** each agent tested from a different angle (product, design and accessibility, correctness of the numbers, failures and operations, security, match to the spec), followed by one round of fixes. All findings and what was fixed: [QA report](docs/2026-12-17-דוח-qa.md).
+7. **QA by six agents:** each agent tested from a different angle (product, design and accessibility, correctness of the numbers, failures and operations, security, match to the spec), followed by one round of fixes.
 8. **Additions from feedback:** list totals, main photo choice, search in description and notes, group weight for stones, selecting several jewelry types, and customer cards.
 
 ### Technical decisions
@@ -97,7 +97,7 @@ shared/       Data model, money calculations and validation, shared by server an
 migrations/   Database schema
 scripts/      Local start, test runner and backup restore
 tests/        Logic and server tests, and browser screen scenarios (tests/screens)
-docs/         Requirements, spec, build plan, QA report and sketches (in Hebrew)
+docs/         Requirements, spec and sketches (in Hebrew)
 ```
 
 ## Running locally
