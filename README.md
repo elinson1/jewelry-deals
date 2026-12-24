@@ -1,129 +1,127 @@
-<div dir="rtl">
+[עברית](README.he.md) | **English**
 
-**עברית** | [English](README.en.md)
+# Jewelry Deals Manager
 
-# מערכת לניהול עסקאות תכשיטים
+A web app for a small business that makes custom jewelry. The owner records every piece sold, from a phone, an iPad or a computer, and sees right away how much it earned.
 
-מערכת ווב לעסק קטן שמייצר תכשיטים בהתאמה אישית. בעל העסק מתעד בה כל תכשיט שנמכר, מהטלפון, מהאייפד או מהמחשב, ורואה מיד כמה הרוויח ממנו.
-
-<p>
-  <img src="docs/screenshots/list-desktop.png" alt="רשימת העסקאות במחשב, עם חיפוש, סינון וסיכום" width="100%">
-</p>
-
-## הבעיה העסקית
-
-העסק מוכר 50-60 תכשיטים בשנה, כל אחד מותאם ללקוח. עד היום הוא נוהל באקסל ובוואטסאפ, וזה יצר כמה בעיות:
-
-- **לא ברור כמה הרווחנו על כל תכשיט.** העלויות מגיעות מכמה מקורות (זהב, אבנים, עבודה, תעודה ומשלוח), חלקן בשקלים וחלקן בדולרים. כדי לחשב רווח צריך לאסוף את כולן ולהמיר לפי השער של אותו יום. בפועל זה כמעט לא נעשה.
-- **המידע מפוזר.** תמונות נמצאות בוואטסאפ, פרטי האבנים (משקל, צבע, ניקיון) בהודעות ובמסמכים, והמחירים בגיליון. קשה לענות על שאלה פשוטה כמו "כמה גבינו מהלקוח הזה על הטבעת בשנה שעברה?"
-- **תמחור בלי בסיס.** כשמגיע לקוח חדש אין דרך נוחה לראות עסקאות דומות מהעבר ומה היה הרווח בהן.
-- **אין גיבוי.** כל ההיסטוריה של העסק תלויה בטלפון אחד ובקובץ אחד.
-
-## הפתרון
-
-מערכת אחת שבה כל תכשיט שנמכר הוא רשומה מלאה: לקוח, מחיר, עלויות, זהב, אבנים ותמונות.
-
-**תיעוד מהיר ומדויק**
-- טופס אחד שעובד טוב גם בטלפון. מה שהוקלד נשמר כטיוטה ולא הולך לאיבוד אם הדף נסגר.
-- כל סכום אפשר להזין בשקלים או בדולרים. השער היציג נשלף לבד מבנק ישראל לפי תאריך העסקה, ונשמר עם העסקה.
-- אבנים: כמה סוגים בכל תכשיט, וקבוצת אבנים זהות אפשר לשקול לאבן אחת או לכל הקבוצה.
-- צילום ישיר מהטלפון, עד 10 תמונות לתכשיט, ובחירה של התמונה הראשית. התמונות מוקטנות בדפדפן לפני ההעלאה.
-- "תכשיט נוסף מאותה עסקה" פותח טופס חדש עם אותו לקוח, תאריך ושער.
-
-**רווח ותמונת מצב**
-- עלות, רווח ושיעור רווח מחושבים תוך כדי הקלדה. זהב אפשר להזין לגרם, אבנים לקראט או לקבוצה, ועלות למי שהביא את הלקוח כסכום או כאחוז מהמחיר. המערכת מתריעה כשיש הפסד או כשחסרה עלות.
-- ברשימה יש סיכום של מחיר, עלות, רווח ושיעור רווח לעסקאות שמוצגות, אחרי חיפוש וסינון, ולכל תכשיט משקל האבנים לפי סוג.
-- כל הסכומים מוצגים בשקלים או בדולרים, לפי בחירה.
-
-**לקוחות והפניות**
-- לכל לקוח כרטיס: פרטי קשר, איך הגיע, כל העסקאות שלו והרווח מהן. לקוח חדש נוצר מתוך טופס העסקה, והמערכת מזכירה כשחסר טלפון.
-- מי הפנה את מי: ההפניה נרשמת פעם אחת ומופיעה בשני הכרטיסים, והמפנה מתמלא לבד בעסקה הבאה.
-- איחוד של שני כרטיסים של אותו אדם, בלי לאבד עסקאות או הפניות.
-
-**מציאת מידע**
-- בחירת לקוח מרשימה, חיפוש בשם הלקוח, בתיאור ובהערות, ובחירה של כמה סוגי תכשיט וטווח תאריכים.
-- ייצוא לאקסל של העסקאות שמוצגות: גיליון לעסקאות וגיליון לאבנים.
-
-**שמירה על הנתונים**
-- גיבוי מלא (נתונים ותמונות) לקובץ ZIP, ותזכורת כשעבר זמן מהגיבוי האחרון.
-- עסקה שנמחקה עוברת לפח מחזור ל-30 יום.
-- אם אותה עסקה נערכת בשני מכשירים, המערכת מזהה את זה ושואלת מה לעשות, כך ששינוי אחד לא דורס את השני.
+The interface is in Hebrew, right to left, as the business works in Hebrew.
 
 <p>
-  <img src="docs/screenshots/deal-phone.png" alt="כרטיס עסקה בטלפון" width="32%">
-  <img src="docs/screenshots/form-phone.png" alt="טופס עסקה בטלפון, עם קבוצת אבנים שנשקלה יחד" width="32%">
-  <img src="docs/screenshots/customer-phone.png" alt="כרטיס לקוח בטלפון, עם הפניות ועסקאות" width="32%">
+  <img src="docs/screenshots/list-desktop.png" alt="Deals list on a computer, with search, filters and totals" width="100%">
 </p>
 
-## איך בניתי את זה
+## The business problem
 
-עבדתי בשלבים מסודרים, וכל שלב נסגר באישור לפני שעברתי לשלב הבא. את הקוד בניתי בשיתוף עם Claude Code.
+The business sells 50-60 pieces a year, each made for a specific customer. Until now it was run with Excel and WhatsApp, which caused a few problems:
 
-1. **דרישות** ([requirements.md](docs/requirements.md)): שיחות עם בעל העסק כדי להבין מה הוא צריך. הגדרתי מה נכנס לגרסה הראשונה ומה בכוונה נשאר בחוץ, למשל ייבוא עסקאות עבר וחשבוניות.
-2. **אפיון** ([spec.md](docs/spec.md)): מסכים, שדות, כללי בדיקה, מבנה הנתונים, ממשק השרת וקריטריונים לקבלה.
-3. **בחירת ענן:** השוואה בין Cloudflare ל-Google. נבחר Cloudflare: כניסה מוגנת בקוד למייל בלי סיסמאות לנהל, שרת שפועל רק כשיש בקשה ואין צורך לתחזק אותו, ואחסון זול לתמונות.
-4. **עיצוב:** סקיצה למחשב ולטלפון ([design-sketch.html](docs/design-sketch.html)), שאושרה לפני הבנייה.
-5. **תוכנית בנייה**: 14 שלבים עם נקודות עצירה לבדיקה.
-6. **בדיקות אוטומטיות לאורך כל הדרך:** 175 בדיקות לוגיקה ושרת, ו-45 תרחישים שרצים בדפדפן אמיתי, בגודל מחשב, טלפון ואייפד.
-7. **בדיקת QA בשישה סוכנים:** כל סוכן בדק מזווית אחרת (מוצר, עיצוב ונגישות, נכונות המספרים, תקלות ותפעול, אבטחה, התאמה לאפיון). אחר כך היה סבב תיקונים אחד.
-8. **תוספות לפי משוב:** סיכום לרשימה, תמונה ראשית, חיפוש בתיאור ובהערות, משקל לקבוצת אבנים, ובחירה של כמה סוגי תכשיט, וכרטיסי לקוחות.
+- **No clear profit per piece.** Costs come from several sources (gold, stones, labor, certificates and shipping), some in shekels and some in dollars. Working out the profit means collecting all of them and converting at that day's exchange rate. In practice, it rarely happened.
+- **Scattered information.** Photos sat in WhatsApp, stone details (weight, color, clarity) in messages and documents, and prices in a spreadsheet. A simple question like "what did we charge this customer for the ring last year?" was hard to answer.
+- **Pricing without a reference.** When a new customer came in, there was no easy way to look at similar past deals and the profit they made.
+- **No backup.** The whole history of the business depended on one phone and one file.
 
-### החלטות טכניות
+## The solution
 
-- **סכומים כמספרים שלמים:** אגורות או סנטים, משקל זהב במאיות גרם, אבנים באלפיות קראט. כך אין שגיאות עיגול בחישובי רווח.
-- **שער יציג שמור בכל עסקה:** הרווח של עסקה ישנה לא משתנה כשהשער משתנה. אפשר להקליד שער ידני כשבנק ישראל לא זמין.
-- **שמירה של הכול או כלום:** עסקה והאבנים שלה נשמרות בפקודה אחת. שליחה חוזרת אחרי תקלת רשת לא יוצרת כפילות, כי המזהה נוצר בדפדפן.
-- **הגנה מפני דריסה:** כל עריכה נשלחת עם הגרסה שממנה התחילה. אם העסקה השתנתה בינתיים, השרת מחזיר 409 והמשתמש בוחר מה לעשות.
-- **השרת סגור כברירת מחדל:** עד שתתווסף כניסה מוגנת בענן, השרת עונה רק להפעלה מקומית ודוחה בקשות מאתרים אחרים.
-- **גיבוי שאפשר לסמוך עליו:** סקריפט השחזור בודק את ה-checksum של כל קובץ ב-ZIP, ומשחזר רק למערכת ריקה.
-- **מבנה נתונים לניתוח עתידי:** טבלאות מקושרות ורשימות מנורמלות, כדי שבעתיד אפשר יהיה להוסיף ניתוחים והמלצות.
+One system where every piece sold is a complete record: customer, price, costs, gold, stones and photos.
 
-## טכנולוגיות
+**Fast, accurate recording**
+- One form that works well on a phone. Whatever was typed is kept as a draft and is not lost if the page closes.
+- Any amount can be entered in shekels or dollars. The official exchange rate is fetched from the Bank of Israel for the deal's date and saved with the deal.
+- Stones: several kinds per piece, and a group of identical stones can be weighed per stone or as a whole group.
+- Photos taken straight from the phone, up to 10 per piece, with a choice of main photo. Photos are resized in the browser before upload.
+- "Another piece from the same sale" opens a new form with the same customer, date and rate.
 
-| חלק | טכנולוגיה |
+**Profit at a glance**
+- Cost, profit and profit margin are calculated while typing. Gold can be entered per gram, stones per carat or per group, and a referral cost as an amount or a percent of the price. The app warns about a loss or a missing cost.
+- The list shows total price, cost, profit and margin for the deals on screen, after search and filters, and each piece's stone weight by type.
+- All amounts can be shown in shekels or dollars.
+
+**Customers and referrals**
+- Every customer has a card: contact details, how they found the business, all their deals and the profit from them. New customers are created from the deal form, and the app reminds the owner when a phone number is missing.
+- Who referred whom: a referral is recorded once and appears on both cards, and the referrer is filled in on the customer's next deal.
+- Two cards of the same person can be merged without losing deals or referrals.
+
+**Finding information**
+- Pick a customer from a list, or search across customer name, description and notes; filter by several jewelry types and a date range.
+- Export the deals on screen to Excel: one sheet for deals and one for stones.
+
+**Keeping the data safe**
+- Full backup (data and photos) to a ZIP file, with a reminder when the last backup is getting old.
+- A deleted deal goes to a recycle bin for 30 days.
+- If the same deal is edited on two devices, the app notices and asks what to do, so one change never silently overwrites the other.
+
+<p>
+  <img src="docs/screenshots/deal-phone.png" alt="Deal page on a phone" width="32%">
+  <img src="docs/screenshots/form-phone.png" alt="Deal form on a phone, with a group of stones weighed together" width="32%">
+  <img src="docs/screenshots/customer-phone.png" alt="Customer card on a phone, with referrals and deals" width="32%">
+</p>
+
+## How I built it
+
+I worked in defined stages, and each stage was approved before moving on to the next. I wrote the code together with Claude Code. The project documents are in Hebrew.
+
+1. **Requirements** ([requirements.md](docs/requirements.md)): conversations with the business owner to understand what they need. I set what goes into version 1 and what is deliberately left out, such as importing past deals and invoicing.
+2. **Specification** ([spec.md](docs/spec.md)): screens, fields, validation rules, data model, server API and acceptance criteria.
+3. **Choosing a cloud:** a comparison of Cloudflare and Google. Cloudflare was chosen for its built-in sign-in with an email code and no passwords to manage, a server that runs only on request with nothing to maintain, and low-cost photo storage.
+4. **Design:** a sketch for desktop and phone ([design-sketch.html](docs/design-sketch.html)), approved before building.
+5. **Build plan**: 14 stages with review stops.
+6. **Automated tests throughout:** 175 logic and server tests, and 45 scenarios that run in a real browser at desktop, phone and iPad sizes.
+7. **QA by six agents:** each agent tested from a different angle (product, design and accessibility, correctness of the numbers, failures and operations, security, match to the spec), followed by one round of fixes.
+8. **Additions from feedback:** list totals, main photo choice, search in description and notes, group weight for stones, selecting several jewelry types, and customer cards.
+
+### Technical decisions
+
+- **Amounts as whole numbers:** agorot or cents, gold in 1/100 gram, stones in 1/1000 carat. No rounding errors in profit calculations.
+- **Exchange rate saved with each deal:** the profit of an old deal does not change when the rate changes. A rate can be typed by hand when the Bank of Israel is unavailable.
+- **All or nothing saves:** a deal and its stones are saved in a single statement. Retrying after a network failure does not create a duplicate, because the id is created in the browser.
+- **No silent overwrites:** every edit is sent with the version it started from. If the deal changed in the meantime, the server returns 409 and the user decides what to do.
+- **Closed by default:** until cloud sign-in is added, the server answers only the local setup and refuses requests from other sites.
+- **A backup you can trust:** the restore script checks the checksum of every file in the ZIP and restores only into an empty system.
+- **A data model ready for analysis:** linked tables and normalized lists, so analysis and recommendations can be added later.
+
+## Tech stack
+
+| Part | Technology |
 |---|---|
-| ממשק | React 19, TypeScript, Vite |
-| שרת | Cloudflare Workers, Hono |
-| נתונים | Cloudflare D1 (SQLite) |
-| תמונות | Cloudflare R2 |
-| בדיקות | Vitest, Puppeteer |
-| אקסל וגיבוי | fflate (קבצי xlsx ו-ZIP נכתבים בלי ספרייה כבדה) |
+| Interface | React 19, TypeScript, Vite |
+| Server | Cloudflare Workers, Hono |
+| Data | Cloudflare D1 (SQLite) |
+| Photos | Cloudflare R2 |
+| Tests | Vitest, Puppeteer |
+| Excel and backup | fflate (xlsx and ZIP files are written without a heavy library) |
 
-## מבנה הפרויקט
+## Project structure
 
 ```
-src/          המסכים (React)
-worker/       השרת: עסקאות, לקוחות, תמונות, רשימות, שער יציג, גיבוי
-shared/       מודל הנתונים, חישובי כסף וכללי בדיקה, משותפים לשרת ולדפדפן
-migrations/   מבנה מסד הנתונים
-scripts/      הפעלה מקומית, הרצת בדיקות ושחזור גיבוי
-tests/        בדיקות לוגיקה ושרת, ותרחישי מסכים בדפדפן (tests/screens)
-docs/         דרישות, אפיון וסקיצות
+src/          The screens (React)
+worker/       The server: deals, customers, photos, lists, exchange rate, backup
+shared/       Data model, money calculations and validation, shared by server and browser
+migrations/   Database schema
+scripts/      Local start, test runner and backup restore
+tests/        Logic and server tests, and browser screen scenarios (tests/screens)
+docs/         Requirements, spec and sketches (in Hebrew)
 ```
 
-## הפעלה מקומית
+## Running locally
 
-צריך Node.js בגרסה 24 ומעלה.
+Requires Node.js 24 or later.
 
 ```
 npm ci
 npm run dev
 ```
 
-המערכת נפתחת בכתובת http://127.0.0.1:5180. ב-Windows אפשר גם ללחוץ לחיצה כפולה על `start.cmd`, שמתקין בפעם הראשונה ומפעיל את המערכת ברקע. מכבים אותה מההגדרות או ב-`stop.cmd`.
+The app opens at http://127.0.0.1:5180. On Windows you can also double-click `start.cmd`, which installs on first run and then starts the app in the background. It is shut down from the settings or with `stop.cmd`.
 
 ```
-npm test               # בדיקות לוגיקה ושרת
-npm run test:screens   # תרחישי מסכים בדפדפן (Edge או Chrome)
-npm run build          # בדיקת טיפוסים ובנייה
+npm test               # logic and server tests
+npm run test:screens   # screen scenarios in a browser (Edge or Chrome)
+npm run build          # type check and build
 ```
 
-## סטטוס
+## Status
 
-- ✔ שלבים 1-12: כל הפיצ'רים של הגרסה הראשונה, בדיקת QA ותוספות לפי משוב.
-- ⏳ שלב 13: שימוש אמיתי של בעל העסק ותיקונים לפי ההערות שלו.
-- ☐ שלב 14: העלאה ל-Cloudflare, כניסה מוגנת (Cloudflare Access) ובדיקה מטלפון ומאייפד אמיתיים.
+- ✔ Stages 1-12: all version 1 features, QA and additions from feedback.
+- ⏳ Stage 13: real use by the business owner, and fixes based on their feedback.
+- ☐ Stage 14: deploy to Cloudflare, protected sign-in (Cloudflare Access) and testing on a real phone and iPad.
 
-כל הנתונים בפרויקט ובצילומי המסך הם נתוני דוגמה.
-
-</div>
+All data in the project and in the screenshots is sample data.
