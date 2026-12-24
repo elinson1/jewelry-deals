@@ -52,6 +52,7 @@
 <p>
   <img src="docs/screenshots/deal-phone.png" alt="כרטיס עסקה בטלפון" width="32%">
   <img src="docs/screenshots/form-phone.png" alt="טופס עסקה בטלפון, עם קבוצת אבנים שנשקלה יחד" width="32%">
+  <img src="docs/screenshots/customer-phone.png" alt="כרטיס לקוח בטלפון, עם הפניות ועסקאות" width="32%">
 </p>
 
 ## איך בניתי את זה

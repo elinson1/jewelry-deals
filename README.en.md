@@ -52,6 +52,7 @@ One system where every piece sold is a complete record: customer, price, costs, 
 <p>
   <img src="docs/screenshots/deal-phone.png" alt="Deal page on a phone" width="32%">
   <img src="docs/screenshots/form-phone.png" alt="Deal form on a phone, with a group of stones weighed together" width="32%">
+  <img src="docs/screenshots/customer-phone.png" alt="Customer card on a phone, with referrals and deals" width="32%">
 </p>
 
 ## How I built it
